@@ -1,0 +1,13 @@
+out/
+__pycache__/
+*.pyc
+*.blend*
+*.pem
+*.key
+*.gif
+*.png
+*.svg
+*.jpg
+*.jpeg
+*.webp
+*.mp4

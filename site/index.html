@@ -29,10 +29,10 @@
              transition: opacity 0.4s; }
   #loading div { width: 0; height: 100%; border-radius: 999px; background: #ffffffe0; transition: width 0.2s; }
   #loading.done { opacity: 0; }
-  #hint { position: fixed; left: 9.75rem; right: 9.75rem; bottom: 0.75rem; min-height: 1.875rem;
+  #hint { position: fixed; left: 10.375rem; right: 10.375rem; bottom: 0.75rem; min-height: 1.875rem;
           display: grid; align-items: center; text-align: center; text-wrap: balance; color: #a99bb8;
           font: 0.8125rem system-ui, sans-serif; pointer-events: none; transition: opacity 1s; }
-  @media (max-width: 29rem) { #hint { left: 0.75rem; right: 0.75rem; bottom: 3rem; } }
+  @media (max-width: 30.5rem) { #hint { left: 0.75rem; right: 0.75rem; bottom: 3rem; } }
   .chip { padding: 0.375rem 0.75rem; border: 0; border-radius: 999px; background: #ffffff1c; color: #b9aec6;
           font: 0.8125rem system-ui, sans-serif; }
   #name { position: fixed; top: 0.75rem; left: 0.75rem; pointer-events: none; }
@@ -51,8 +51,9 @@
   #fps { pointer-events: none; font-variant-numeric: tabular-nums; }
   @media (max-width: 22rem) { .chip { padding-inline: 0.375rem; } }
   #links { position: fixed; left: 0.75rem; bottom: 0.75rem; display: flex; gap: 0.5rem; }
-  #github { display: grid; place-items: center; width: 1.875rem; padding: 0; }
-  #github img { width: 1rem; height: 1rem; opacity: 0.8; }
+  #github, #coffee { display: grid; place-items: center; width: 1.875rem; padding: 0; }
+  #github img, #coffee svg { width: 1rem; height: 1rem; opacity: 0.8; }
+  #coffee { color: #fff; }
   /* The dialog is the blurred surround; #sheet is the card in it. */
   #card { box-sizing: border-box; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0;
           padding: 1rem; border: 0; overflow-y: auto; background: #18091259;
@@ -119,6 +120,15 @@
    aria-label="View Booboink source on GitHub (opens in a new tab)" title="View source on GitHub">
   <img src="github.svg" alt="" width="16" height="16">
 </a>
+<a id="coffee" class="chip" href="https://buymeacoffee.com/SlimeCodex" target="_blank" rel="noopener noreferrer"
+   aria-label="Buy me a coffee (opens in a new tab)" title="Buy me a coffee">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+       stroke-linejoin="round" aria-hidden="true">
+    <path d="M5 10h11v4a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/>
+    <path d="M16 11h1.5a2.5 2.5 0 0 1 0 5H15.6"/>
+    <path d="M8.5 3v3m4-3v3"/>
+  </svg>
+</a>
 </div>
 <dialog id="card">
 <div id="sheet" tabindex="-1" autofocus>
@@ -138,8 +148,9 @@ rel="noopener noreferrer">Cloudflare privacy policy</a>).</p>
 in memory while the page is open and a minute or two after, never on disk.</p>
 <p class="local">This copy runs without the shared counters. Motion, touch and counts stay in this tab. Reloading
 the page resets both counters.</p>
-<p class="local">Every file comes from where this page is served. The GitHub link opens the source in a new tab.</p>
-<form method="dialog"><span>Updated 2026-11-12</span><button class="chip">Close</button></form>
+<p class="local">Every file comes from where this page is served.</p>
+<p>The GitHub and coffee links open other sites in a new tab. Nothing goes to them unless you tap one.</p>
+<form method="dialog"><span>Updated 2026-12-24</span><button class="chip">Close</button></form>
 </div>
 </dialog>
 <script>

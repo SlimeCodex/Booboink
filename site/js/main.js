@@ -5,8 +5,9 @@ import { countFrame, loadFailed, showLoading } from "./hud.js";
 import { dragging } from "./input.js";
 import { materialFor } from "./look.js";
 import { advance, attach, onBoink, onJiggle } from "./physics.js";
-import { CHRISTMAS, camera, easeZoom, renderer, scene } from "./stage.js";
+import { CHRISTMAS, OFF, camera, easeZoom, renderer, scene } from "./stage.js";
 import { dress, ornaments, swingBell } from "./christmas.js";
+import { fall, shakeSnow, startSnow } from "./snow.js";
 import { playBoink, ringBell } from "./sound.js";
 
 const MODEL = "booboink.glb", MAX_FRAME_S = 0.05, HAPTIC_MS = 12;
@@ -24,6 +25,7 @@ new GLTFLoader().load(MODEL, (gltf) => {
   attach(gltf.scene);
   if (CHRISTMAS) {
     dress(gltf.scene);
+    if (!OFF.has("snow")) startSnow(gltf.scene, ornaments);
     scene.add(ornaments);
   }
   showLoading(1);
@@ -42,18 +44,22 @@ onBoink((hard, speed) => {
   if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(HAPTIC_MS);
 });
 
-onJiggle(addJiggle);
+onJiggle(() => {
+  addJiggle();
+  shakeSnow();
+});
 
 let last = performance.now();
 renderer.setAnimationLoop((now) => {
   const elapsed = Math.max(0, (now - last) / 1000), dt = Math.min(elapsed, MAX_FRAME_S);
   last = now;
   advance(dt);
+  easeZoom(dt);
   if (ornaments.parent && ornaments.visible) {
     const strike = swingBell(dt);
     if (strike) ringBell(strike);
+    fall(dt);
   }
-  easeZoom(dt);
   modes?.updateLook(elapsed);
   renderer.render(scene, camera);
   countFrame();

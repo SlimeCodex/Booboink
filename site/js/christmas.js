@@ -1,16 +1,20 @@
 import * as THREE from "three";
 import { fur } from "./fur.js";
 import { sensor } from "./input.js";
+import { surface } from "./look.js";
 import { drive } from "./physics.js";
+import { OFF, camera } from "./stage.js";
 
 const GRAVITY = 9.81, STEP_HZ = 180, MAX_FORCE = 55;
 const SHELL_LENGTH = 0.012, CLAPPER_LENGTH = 0.0181, RIM_DEPTH = 0.0167, RIM_RADIUS = 0.0096;
 const CONTACT = Math.cos(0.14), RELEASE = Math.cos(0.10), MIN_STRIKE = 2.2, FRICTION = 0.10;
 const SHELL_DRAG = 6, CLAPPER_DRAG = 2.5;
-const SEGMENTS = 36, CENTER = 0.003, LIFT = 0.008, CORD_RADIUS = 0.0021;
+const SEGMENTS = 36, CENTER = 0.003, CORD_RADIUS = 0.0021;
+const WIRE = 0.00077, LOOP_RADIUS = CORD_RADIUS + WIRE + 0.00008, LOOP_WIDTH = 0.0028;
 // Radius and height of the flared brass shell in mm, including the rolled lip and hollow underside.
 const PROFILE = [
-  [0, -4.5], [1.8, -4.5], [2.3, -4.9], [2.4, -5.5], [3.8, -5.9], [5, -6.9],
+  [0, 1.0], [0.72, 0.78], [1.03, 0.4], [1.1, 0], [1.03, -0.4], [0.78, -0.83],
+  [0.77, -3.55], [0.9, -4.05], [1.3, -4.38], [1.8, -4.5], [2.3, -4.9], [2.4, -5.5], [3.8, -5.9], [5, -6.9],
   [5.8, -8.5], [6.1, -10.7], [6.5, -12.5], [7.25, -14.2], [7.8, -14.7],
   [7.5, -15.1], [8.4, -15.9], [9.2, -16.2], [9.6, -16.7], [9.4, -17.3],
   [8.8, -17.6], [8.3, -17.1], [7.8, -16.7], [4, -12], [0, -12],
@@ -21,28 +25,16 @@ const cord = new THREE.Vector3(), front = new THREE.Vector3(0, 0, 1), side = new
 const force = new THREE.Vector3(), velocity = new THREE.Vector3(), previous = new THREE.Vector3();
 const shell = new THREE.Vector3(), tongue = new THREE.Vector3(), spin = new THREE.Vector3(), swing = new THREE.Vector3();
 const normal = new THREE.Vector3(), basis = new THREE.Matrix4();
-let tie, skin, support, bell, clapper, touching = false;
+let tie, skin, support, loop, bell, clapper, lift, touching = false;
 
 function makeBell() {
-  const body = new THREE.LatheGeometry(PROFILE.map(([r, y]) => new THREE.Vector2(r, y)).reverse(), SEGMENTS);
-  const ring = new THREE.TorusGeometry(3, 0.84, 8, 24).translate(0, -2, 0);
-  const vertices = [], normals = [], colors = [], indices = [];
-  for (const geo of [body, ring]) {
-    const offset = vertices.length / 3;
-    const { position, normal } = geo.attributes;
-    vertices.push(...position.array);
-    normals.push(...normal.array);
-    for (let i = 0; i < position.count; i++) {
-      const shade = geo === body && i % PROFILE.length < 4 ? 0.12 : 1;
-      colors.push(shade, shade, shade);
-    }
-    for (const index of geo.index.array) indices.push(index + offset);
+  const geometry = new THREE.LatheGeometry(PROFILE.map(([r, y]) => new THREE.Vector2(r, y)).reverse(), SEGMENTS);
+  const colors = [];
+  for (let i = 0; i < geometry.attributes.position.count; i++) {
+    const shade = i % PROFILE.length < 4 ? 0.12 : 1;
+    colors.push(shade, shade, shade);
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
-  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-  geometry.setIndex(indices);
   geometry.scale(0.001, 0.001, 0.001);
   const metal = new THREE.MeshStandardMaterial({
     color: 0xffbc44, vertexColors: true, metalness: 0.86, roughness: 0.26, envMapIntensity: 2.8,
@@ -55,6 +47,7 @@ function makeBell() {
 
 export function dress(model) {
   tie = model.getObjectByName("ties");
+  lift = surface(tie).lift;
   skin = model.getObjectByName("body");
   const positions = tie.geometry.attributes.position;
   for (let i = 0; i < positions.count; i++) {
@@ -63,9 +56,13 @@ export function dress(model) {
   bell = makeBell();
   const brass = bell.material.clone();
   brass.vertexColors = false;
+  const ring = new THREE.TorusGeometry(LOOP_RADIUS, WIRE, 16, SEGMENTS).scale(1, 1, LOOP_WIDTH / (2 * WIRE));
+  loop = new THREE.Mesh(ring, brass);
+  loop.name = "bell_loop";
+  loop.castShadow = true;
   clapper = new THREE.Mesh(new THREE.SphereGeometry(0.00235, 20, 12), brass);
   clapper.name = "clapper";
-  ornaments.add(...fur(model), bell, clapper);
+  ornaments.add(...fur(model), loop, bell, clapper);
   anchor();
   const vertices = skin.geometry.attributes.position;
   let nearest = Infinity;
@@ -90,7 +87,14 @@ function anchor() {
     cord.addScaledVector(point, Math.sign(tie.geometry.attributes.position.getX(i)));
   }
   pivot.multiplyScalar(1 / samples.length);
-  pivot.z += LIFT + CORD_RADIUS;
+  // The cord shader lifts depth alone. Move the loop along the same sightline to keep it centred.
+  loop.position.copy(pivot);
+  if (!OFF.has("shader")) loop.position.lerp(camera.position, lift / (camera.position.z - pivot.z));
+  normal.copy(cord).normalize();
+  loop.quaternion.setFromUnitVectors(front, normal);
+  side.copy(front).addScaledVector(normal, -normal.z).normalize();
+  bell.position.copy(loop.position).addScaledVector(side, LOOP_RADIUS);
+  pivot.z += lift + CORD_RADIUS;
   cord.z = 0;
   cord.normalize();
 }
@@ -164,8 +168,7 @@ export function swingBell(dt) {
       touching = true;
     } else if (tongue.dot(shell) > RELEASE) touching = false;
   }
-  bell.position.copy(pivot);
-  clapper.position.copy(pivot).addScaledVector(tongue, CLAPPER_LENGTH);
+  clapper.position.copy(bell.position).addScaledVector(tongue, CLAPPER_LENGTH);
   normal.crossVectors(shell, cord).normalize();
   point.crossVectors(normal, shell);
   bell.quaternion.setFromRotationMatrix(basis.makeBasis(point, side.copy(shell).negate(), normal));

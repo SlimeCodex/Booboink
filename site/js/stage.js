@@ -4,8 +4,8 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
 export const CHRISTMAS = true;
 const TARGET = new THREE.Vector3(0, 0.012, 0.09), CAMERA_RAISE = 0.02, FIT_W = 0.35, FIT_H = 0.25, FOV = 18;
-export const FADE_W = 0.315;
-const FADE_H = 0.143, ZOOM_MAX = 3, ZOOM_EASE = 10;
+export const FADE_W = 0.315, FADE_H = 0.143;
+const ZOOM_MAX = 3, ZOOM_EASE = 10;
 const SENSOR_WIDTH = 320;
 const KEY = { color: CHRISTMAS ? 0xffead8 : 0xfff2ea, intensity: 3.0, from: [-1.3, 1.15, 0.98] };
 const FILL = { color: 0xdee8ff, intensity: 0.38, from: [0.9, 0.28, 1.0] };
@@ -30,8 +30,8 @@ const asked = LITE ? LOWEST_QUALITY : params.get("quality");
 export const qualityPinned = asked !== null;
 export let quality = qualityPinned ? THREE.MathUtils.clamp(Math.round(Number(asked)) || 0, 0, LOWEST_QUALITY) : 0;
 
-// ?off=aa,env,fade,shader,sheen leaves parts of the picture out, to find the one a device cannot cope with:
-// edge smoothing, the reflected room, the edge fade, the detail code of skin and cloth, and their sheen layer.
+// ?off=aa,env,fade,shader,sheen,snow leaves parts of the picture out, to find the one a device cannot cope with:
+// edge smoothing, the reflected room, the edge fade, skin and cloth detail, sheen and snow.
 export const OFF = new Set((params.get("off") ?? "").split(",").filter(Boolean));
 
 export const renderer = new THREE.WebGLRenderer({ antialias: !LITE && !OFF.has("aa"), alpha: true });
@@ -87,6 +87,7 @@ export function lowerQuality(toLowest) {
 }
 
 export let metresPerPixel = 0.001;
+export const view = { centre: TARGET, half: new THREE.Vector2() };
 // Where the figure fades out toward the edges, for the shaders in look.js: the centre and the two radii of an
 // ellipse, in pixels of the canvas.
 export const fade = { value: new THREE.Vector4() };
@@ -101,6 +102,7 @@ function frame() {
   camera.position.set(TARGET.x, TARGET.y + CAMERA_RAISE, TARGET.z + d);
   camera.lookAt(TARGET);
   camera.updateProjectionMatrix();
+  view.half.set(d * wide * camera.aspect, d * wide);
   metresPerPixel = 2 * d * t / h;
   const reach = renderer.getPixelRatio() / metresPerPixel;
   fade.value.set(innerWidth * renderer.getPixelRatio() / 2, h * renderer.getPixelRatio() / 2, FADE_W * reach,

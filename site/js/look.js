@@ -9,6 +9,7 @@ const LOOK = {
 };
 // The side bands run behind the mass, so they get almost no lift, or they would show through it.
 const CUP_LIFT = 0.0025, CORD_LIFT = 0.008, BAND_LIFT = 0.0015;
+const VELVET_RISE = 0.00105, VELVET_SPREAD = 0.0045;
 // Same as TRIM_RANGE in model/booboink/bikini.py, as GLSL floats.
 const TRIM_RANGE = ["0.02", "0.04"];
 
@@ -94,6 +95,8 @@ float shade = 1.0 - 0.48 * binding * smoothstep(edge, edge + 0.006, low);
 diffuseColor.rgb *= (0.59 + 0.65 * stroke + 0.17 * nap + 0.17 * grain) * shade;
 diffuseColor.rgb += vec3(0.33, 0.007, 0.025) * pow(grazing, 1.85) * (1.0 + 0.27 * nap + 0.29 * grain);
 clothHeight += 0.000018 * grain;
+vec2 offset = uv / ${VELVET_SPREAD};
+clothHeight += ${VELVET_RISE} * exp(-dot(offset, offset));
 `;
 const CORD_COLOR = `
 float braid = dot(vRest, vec3(3200.0, 3600.0, 1900.0)) + vCloth.y * 12.566;

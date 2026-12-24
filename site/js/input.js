@@ -45,7 +45,11 @@ addEventListener("click", (e) => {
 
 // Each finger holds the breast it landed on, so two fingers move the two sides independently.
 const held = new Map();
-let draggedAt = -Infinity;
+let draggedAt = -Infinity, sweep;
+
+export function onDrag(fn) {
+  sweep = fn;
+}
 
 // Whether a finger moved a mass just now: a boink that follows is the finger's doing, not a shake's.
 export function dragging() {
@@ -75,6 +79,7 @@ addEventListener("pointermove", (e) => {
     const gain = metresPerPixel * DRAG_GAIN;
     nudge(grip.spring, (e.clientX - grip.x) * gain, (grip.y - e.clientY) * gain);
   }
+  sweep?.(e.pointerId, grip.x, grip.y, e.clientX, e.clientY);
   grip.x = e.clientX;
   grip.y = e.clientY;
 });

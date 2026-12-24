@@ -2,12 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- Only files of this site load and run. Cloudflare adds its analytics script to the page on its way out; this
+     keeps the browser from fetching it, so the privacy card stays true. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline';
   style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self';">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="rating" content="adult">
 <title>Booboink: Boobies Boink Simulator</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
   /* Dark dusty pink with a soft light on the wall behind the bust and a vignette toward the corners. */
   :root { --backdrop: radial-gradient(ellipse 78% 72% at 50% 46%, transparent 38%, #180b14bb 100%),
@@ -26,10 +29,10 @@
              transition: opacity 0.4s; }
   #loading div { width: 0; height: 100%; border-radius: 999px; background: #ffffffe0; transition: width 0.2s; }
   #loading.done { opacity: 0; }
-  #hint { position: fixed; left: 10rem; right: 10rem; bottom: 0.75rem; min-height: 1.875rem;
+  #hint { position: fixed; left: 9.75rem; right: 9.75rem; bottom: 0.75rem; min-height: 1.875rem;
           display: grid; align-items: center; text-align: center; text-wrap: balance; color: #a99bb8;
           font: 0.8125rem system-ui, sans-serif; pointer-events: none; transition: opacity 1s; }
-  @media (max-width: 30rem) { #hint { left: 0.75rem; right: 0.75rem; bottom: 3rem; } }
+  @media (max-width: 29rem) { #hint { left: 0.75rem; right: 0.75rem; bottom: 3rem; } }
   .chip { padding: 0.375rem 0.75rem; border: 0; border-radius: 999px; background: #ffffff1c; color: #b9aec6;
           font: 0.8125rem system-ui, sans-serif; }
   #name { position: fixed; top: 0.75rem; left: 0.75rem; pointer-events: none; }
@@ -48,7 +51,8 @@
   #fps { pointer-events: none; font-variant-numeric: tabular-nums; }
   @media (max-width: 22rem) { .chip { padding-inline: 0.375rem; } }
   #links { position: fixed; left: 0.75rem; bottom: 0.75rem; display: flex; gap: 0.5rem; }
-  #github { text-decoration: none; }
+  #github { display: grid; place-items: center; width: 1.875rem; padding: 0; }
+  #github img { width: 1rem; height: 1rem; opacity: 0.8; }
   /* The dialog is the blurred surround; #sheet is the card in it. */
   #card { box-sizing: border-box; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0;
           padding: 1rem; border: 0; overflow-y: auto; background: #18091259;
@@ -63,6 +67,9 @@
               text-transform: uppercase; }
   #sheet p { margin: 0 0 0.5rem; }
   #sheet a { color: #f0c4d4; }
+  /* js/counter.js sets data-counts="local" where no counter service answers. */
+  #sheet .local, [data-counts="local"] #sheet .shared { display: none; }
+  [data-counts="local"] #sheet .local { display: block; }
   #sheet form { display: flex; justify-content: space-between; align-items: center; margin: 0.75rem 0 0;
                 color: #a99bb8; font-size: 0.8125rem; }
   #zoom { position: fixed; right: 0.75rem; bottom: 0.75rem; display: flex; gap: 0.5rem; }
@@ -73,17 +80,22 @@
   :fullscreen #full, #rotate { display: none; }
   :fullscreen #rotate:not([hidden]) { display: inline-block; }
 </style>
+<!-- The ?v=2 addresses: until 2026-11-13 Cloudflare told browsers to keep the scripts for 4 hours. A browser that
+     still holds such copies would mix them with new ones; under a new address it fetches them all again. -->
 <script type="importmap">
 { "imports": { "three": "./vendor/three/build/three.module.js",
-               "three/addons/": "./vendor/three/examples/jsm/" } }
+               "three/addons/": "./vendor/three/examples/jsm/",
+               "./js/counter.js": "./js/counter.js?v=2", "./js/hud.js": "./js/hud.js?v=2",
+               "./js/input.js": "./js/input.js?v=2", "./js/look.js": "./js/look.js?v=2",
+               "./js/physics.js": "./js/physics.js?v=2", "./js/stage.js": "./js/stage.js?v=2" } }
 </script>
 </head>
 <body>
 <div id="loading"><div></div></div>
 <div id="name" class="chip">Boobies Boink Simulator</div>
 <button id="look" class="chip" disabled><span aria-live="polite">Studio</span></button>
-<div id="boinks" class="tag"><b>0</b>boinks</div>
-<div id="jiggles" class="tag"><b>0</b>jiggles</div>
+<div id="boinks" class="tag" hidden><b></b>boinks</div>
+<div id="jiggles" class="tag" hidden><b></b>jiggles</div>
 <div id="corner">
 <button id="full" class="chip">Full screen</button>
 <button id="rotate" class="chip">Rotate</button>
@@ -104,7 +116,9 @@
 <div id="links">
 <button id="privacy" class="chip">Privacy</button>
 <a id="github" class="chip" href="https://github.com/SlimeCodex/Booboink" target="_blank" rel="noopener noreferrer"
-   aria-label="View Booboink source on GitHub (opens in a new tab)" title="View source on GitHub">GitHub</a>
+   aria-label="View Booboink source on GitHub (opens in a new tab)" title="View source on GitHub">
+  <img src="github.svg" alt="" width="16" height="16">
+</a>
 </div>
 <dialog id="card">
 <div id="sheet" tabindex="-1" autofocus>
@@ -112,9 +126,20 @@
 <p>A jiggle simulator, made as a joke for adults. The figure is fictional: a stylized adult in a bikini, built from
 formulas. It is not based on anyone real.</p>
 <h2>Privacy</h2>
-<p>Motion, touch and counts stay in this tab. Reloading the page resets both counters.</p>
-<p>The simulator loads its files from this site. The GitHub link opens the source in a new tab.</p>
-<form method="dialog"><span>Updated 2026-12-23</span><button class="chip">Close</button></form>
+<p>No accounts, cookies or ads, and nothing that tracks you. Nothing is saved on your device.</p>
+<p class="shared">Motion and touch stay on your device. The page sends only counts (your boinks, how many by finger
+or hard, and your jiggles), with no ID, and keeps one connection open for the live totals.</p>
+<p class="shared">The site keeps totals only, nothing about any one visitor: boinks, jiggles and page opens per day,
+country and kind of device. The country comes from Cloudflare.</p>
+<p class="shared">Every file comes from this site, which sits behind Cloudflare. Cloudflare sees each request and your
+IP address in order to deliver it (<a href="https://www.cloudflare.com/privacypolicy/" target="_blank"
+rel="noopener noreferrer">Cloudflare privacy policy</a>).</p>
+<p class="shared">The server keeps no visitor logs. Against counter spam it holds a scrambled form of your IP address
+in memory while the page is open and a minute or two after, never on disk.</p>
+<p class="local">This copy runs without the shared counters. Motion, touch and counts stay in this tab. Reloading
+the page resets both counters.</p>
+<p class="local">Every file comes from where this page is served. The GitHub link opens the source in a new tab.</p>
+<form method="dialog"><span>Updated 2026-11-12</span><button class="chip">Close</button></form>
 </div>
 </dialog>
 <script>
@@ -130,6 +155,6 @@ formulas. It is not based on anyone real.</p>
       + "Reload it. If that does not help, close the browser fully and open it again.";
   }, true);
 </script>
-<script type="module" src="js/main.js"></script>
+<script type="module" src="js/main.js?v=2"></script>
 </body>
 </html>

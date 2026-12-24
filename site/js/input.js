@@ -4,7 +4,7 @@ import { drive, nudge, springs } from "./physics.js";
 import { camera, metresPerPixel } from "./stage.js";
 
 const SHAKE_GAIN = 1.5, TILT_GAIN = 0.35, GRAVITY_BLEND = 0.04, GRAVITY = 9.81;
-const DRAG_GAIN = 6.0, GRAB_RADIUS = 0.085;
+const DRAG_GAIN = 6.0, GRAB_RADIUS = 0.085, DRAG_MEMORY_MS = 1000;
 // Android reports the reaction to gravity (+9.81 on the axis pointing up); iOS reports the opposite sign.
 const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
 
@@ -45,6 +45,12 @@ addEventListener("click", (e) => {
 
 // Each finger holds the breast it landed on, so two fingers move the two sides independently.
 const held = new Map();
+let draggedAt = -Infinity;
+
+// Whether a finger moved a mass just now: a boink that follows is the finger's doing, not a shake's.
+export function dragging() {
+  return performance.now() - draggedAt < DRAG_MEMORY_MS;
+}
 
 function springAt(x, y) {
   let best = null, reach = GRAB_RADIUS / metresPerPixel;
@@ -65,6 +71,7 @@ addEventListener("pointermove", (e) => {
   const grip = held.get(e.pointerId);
   if (!grip) return;
   if (grip.spring) {
+    draggedAt = performance.now();
     const gain = metresPerPixel * DRAG_GAIN;
     nudge(grip.spring, (e.clientX - grip.x) * gain, (grip.y - e.clientY) * gain);
   }

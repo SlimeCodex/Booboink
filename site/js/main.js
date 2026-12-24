@@ -2,7 +2,7 @@
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { addBoink, addJiggle } from "./counter.js";
 import { countFrame, loadFailed, showLoading } from "./hud.js";
-import "./input.js";
+import { dragging } from "./input.js";
 import { materialFor } from "./look.js";
 import { advance, attach, onBoink, onJiggle } from "./physics.js";
 import { CHRISTMAS, camera, easeZoom, renderer, scene } from "./stage.js";
@@ -36,7 +36,7 @@ new GLTFLoader().load(MODEL, (gltf) => {
 
 onBoink((hard, speed) => {
   modes?.flash(hard);
-  addBoink();
+  addBoink(hard, dragging());
   playBoink(speed);
   // Android only, and only after a tap: before one the browser blocks the call and warns in the console.
   if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(HAPTIC_MS);

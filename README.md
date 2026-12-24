@@ -7,8 +7,10 @@ The fictional adult model wears a bikini.
 [Try Booboink](https://boobo.ink)
 
 A jiggle counts when a push makes the motion reverse. A boink counts when
-the two sides collide. This version keeps both counts in the current tab
-and resets them on reload. The hosted demo has shared counters.
+the two sides collide. This is the page the hosted demo serves. At start it
+asks its own server for `api/counts`. The demo answers with shared counters.
+A local copy gets no answer, so it keeps both counts in the current tab,
+resets them on reload and sends nothing.
 
 ## Run locally
 

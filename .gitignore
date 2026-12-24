@@ -11,3 +11,6 @@ __pycache__/
 *.jpeg
 *.webp
 *.mp4
+!site/favicon.svg
+!site/apple-touch-icon.png
+!site/github.svg

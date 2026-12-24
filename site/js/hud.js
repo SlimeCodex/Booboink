@@ -1,7 +1,7 @@
 // The chips, the hint line and the loading bar: frame counter, zoom and full screen buttons, privacy card,
 // ?debug sensor readout.
 import { sensor } from "./input.js";
-import { LITE, OFF, lowerQuality, quality, qualityPinned, renderer, zoomBy } from "./stage.js";
+import { CHRISTMAS, LITE, OFF, lowerQuality, quality, qualityPinned, renderer, zoomBy } from "./stage.js";
 
 const ZOOM_STEP = 1.3, WHEEL_GAIN = 0.001, NO_SENSOR_AFTER_MS = 4000;
 // Under SLOW_FPS for SLOW_SECONDS in a row, the quality drops a level; under CRAWL_FPS, to the lowest at once.
@@ -12,6 +12,7 @@ const DEBUG = location.search.includes("debug");
 
 const hint = document.getElementById("hint"), fps = document.getElementById("fps");
 const card = document.getElementById("card"), loading = document.getElementById("loading");
+document.getElementById("update").hidden = !CHRISTMAS;
 let frames = 0, seenEvents = 0, judgeFrom = Infinity, slowFor = 0, lost = 0;
 
 export function countFrame() {

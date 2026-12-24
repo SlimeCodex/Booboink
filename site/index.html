@@ -38,6 +38,17 @@
   #name { position: fixed; top: 0.75rem; left: 0.75rem; pointer-events: none; }
   #look { position: fixed; top: 3.125rem; left: 0.75rem; }
   #look:disabled { visibility: hidden; }
+  /* The update label: a paper tag with a point and a hole at its left end, hung under the look button. It
+     swings a little about the hole. */
+  #update { position: fixed; top: 6rem; left: 0.625rem; padding: 0.3125rem 0.75rem 0.3125rem 1.25rem;
+            background: #b3243a; color: #fff1e8; font: 700 0.75rem system-ui, sans-serif; letter-spacing: 0.03em;
+            clip-path: polygon(0.75rem 0, 100% 0, 100% 100%, 0.75rem 100%, 0 50%); transform: rotate(-6deg);
+            transform-origin: 0.72rem center; animation: sway 2.6s ease-in-out infinite alternate;
+            pointer-events: none; }
+  @keyframes sway { from { transform: rotate(-10deg); } to { transform: rotate(-2deg); } }
+  @media (prefers-reduced-motion: reduce) { #update { animation: none; } }
+  #update::before { content: ""; position: absolute; left: 0.5625rem; top: 50%; width: 0.3125rem; height: 0.3125rem;
+                    margin-top: -0.15625rem; border-radius: 50%; background: #4d101d; }
   /* The counters: tabs of the card's glass that stick out of the right edge, wider than they show so they can
      pop out further when their number rises. */
   .tag { position: fixed; right: -0.75rem; padding: 0.5625rem 1.75rem 0.5625rem 1rem; border: 1px solid #ffffff2e;
@@ -95,6 +106,7 @@
 <div id="loading"><div></div></div>
 <div id="name" class="chip">Boobies Boink Simulator</div>
 <button id="look" class="chip" disabled><span aria-live="polite">Studio</span></button>
+<div id="update" hidden>Christmas Update!</div>
 <div id="boinks" class="tag" hidden><b></b>boinks</div>
 <div id="jiggles" class="tag" hidden><b></b>jiggles</div>
 <div id="corner">

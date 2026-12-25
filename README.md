@@ -59,6 +59,15 @@ blender -b --factory-startup -P model/build.py -- --no-render
 This replaces `site/booboink.glb` and saves `out/booboink.blend`. Omit
 `--no-render` to also render stills in `out/`.
 
+## Disclaimer
+
+The Booboink project is not affiliated with, endorsed by or connected to any
+cryptocurrency, token or NFT. Neither the project nor its author has issued or
+authorized one, and none is planned. Any that uses the Booboink name does so
+without the project's involvement. The only official ways to support the
+project are [GitHub Sponsors](https://github.com/sponsors/SlimeCodex) and
+[Buy Me a Coffee](https://buymeacoffee.com/SlimeCodex).
+
 ## License
 
 [MIT](LICENSE). The bundled three.js 0.170.0 files retain their

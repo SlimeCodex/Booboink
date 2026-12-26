@@ -3,6 +3,7 @@
 & "C:\\Program Files\\Blender Foundation\\Blender 5.1\\blender.exe" -b --factory-startup -P model/build.py -- [--voxel 0.0025] [--no-render]
 """
 import argparse
+import hashlib
 import sys
 import time
 from pathlib import Path
@@ -181,7 +182,8 @@ def export(path):
     bpy.ops.export_scene.gltf(filepath=str(path), export_format="GLB", export_apply=True,
                               export_skins=True, export_animations=False, export_cameras=False, export_lights=False,
                               export_vertex_color="ACTIVE", export_active_vertex_color_when_no_material=True)
-    print("glb", path, f"{path.stat().st_size / 1e6:.1f} MB")
+    version = hashlib.sha256(path.read_bytes()).hexdigest()[:8]
+    print("glb", path, f"{path.stat().st_size / 1e6:.1f} MB, address in site/js/main.js: {path.name}?v={version}")
 
 
 def main():

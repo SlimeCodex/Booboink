@@ -62,6 +62,10 @@ blender -b --factory-startup -P model/build.py -- --no-render
 This replaces `site/booboink.glb` and `site/booty.glb` and saves a `.blend` file
 of each in `out/`. Omit `--no-render` to also render stills in `out/`.
 
+The build prints the address of each model, such as `booty.glb?v=3f4ad9c5`. When
+a model changed, put its new address at the top of [main.js](site/js/main.js), so
+that a cache in front of the site never serves the old one.
+
 ## Disclaimer
 
 The Booboink project is not affiliated with, endorsed by or connected to any

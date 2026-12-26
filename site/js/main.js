@@ -12,13 +12,14 @@ import { fall, shakeSnow, startSnow } from "./snow.js";
 import { playBoink, ringBell } from "./sound.js";
 
 const MAX_FRAME_S = 0.05, HAPTIC_MS = 12;
+// Cloudflare keeps a copy per address. ?v= is the start of the file's sha256: model/build.py prints it after a build.
+const FRONT = "booboink.glb?v=cb36a499", REAR = "booty.glb?v=3f4ad9c5";
 const turn = document.getElementById("turn"), models = new Map();
 let modes, active, rear;
 
 async function load(rear) {
   if (models.has(rear)) return models.get(rear);
-  const path = rear ? "booty.glb" : "booboink.glb";
-  const { scene: model } = await new GLTFLoader().loadAsync(path, (progress) =>
+  const { scene: model } = await new GLTFLoader().loadAsync(rear ? REAR : FRONT, (progress) =>
     showLoading(progress.total ? 0.95 * progress.loaded / progress.total : 0));
   model.traverse((ob) => {
     if (!ob.isMesh) return;

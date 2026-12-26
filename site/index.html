@@ -98,9 +98,16 @@
 </style>
 <!-- The ?v=2 addresses: until 2026-11-13 Cloudflare told browsers to keep the scripts for 4 hours. A browser that
      still holds such copies would mix them with new ones; under a new address it fetches them all again. -->
+<!-- The three.js addresses end in the start of each file's sha256: Cloudflare keeps a copy per address, so a changed
+     file needs its new one here. -->
 <script type="importmap">
-{ "imports": { "three": "./vendor/three/build/three.module.js",
-               "three/addons/": "./vendor/three/examples/jsm/",
+{ "imports": { "three": "./vendor/three/build/three.module.js?v=ce1fa418",
+               "three/addons/loaders/GLTFLoader.js":
+                 "./vendor/three/examples/jsm/loaders/GLTFLoader.js?v=45139fad",
+               "three/addons/environments/RoomEnvironment.js":
+                 "./vendor/three/examples/jsm/environments/RoomEnvironment.js?v=85869bdd",
+               "./vendor/three/examples/jsm/utils/BufferGeometryUtils.js":
+                 "./vendor/three/examples/jsm/utils/BufferGeometryUtils.js?v=c25b7930",
                "./js/counter.js": "./js/counter.js?v=2", "./js/hud.js": "./js/hud.js?v=2",
                "./js/input.js": "./js/input.js?v=2", "./js/look.js": "./js/look.js?v=2",
                "./js/physics.js": "./js/physics.js?v=2", "./js/stage.js": "./js/stage.js?v=2" } }

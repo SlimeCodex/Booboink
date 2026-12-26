@@ -4,7 +4,7 @@ An experiment in jiggle physics for the browser. Shake or tilt your phone,
 drag with the mouse, or use two fingers to move the two sides independently.
 The fictional adult model wears a bikini.
 
-[Try Booboink](https://boobo.ink)
+[Try Booboink](https://boobo.ink) | [Follow on X](https://x.com/slimecodex)
 
 A jiggle counts when a push makes the motion reverse. A boink counts when
 the two sides collide. This is the page the hosted demo serves. At start it

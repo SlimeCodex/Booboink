@@ -1,7 +1,7 @@
 // Entry: loads the model, dresses it, and runs the frame loop.
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { advanceCloth, fitCloth } from "./cloth.js";
-import { addBoink, addJiggle } from "./counter.js";
+import { addBoink, addButton, addJiggle } from "./counter.js";
 import { countFrame, loadFailed, showLoading } from "./hud.js";
 import { dragging, resetGrip } from "./input.js";
 import { materialFor } from "./look.js";
@@ -63,7 +63,10 @@ async function show(nextRear) {
   turn.disabled = !active;
 }
 
-turn.addEventListener("click", () => show(!rear));
+turn.addEventListener("click", () => {
+  addButton("turn");
+  show(!rear);
+});
 // ?booty opens on the rear figure. Without it the second model loads only when someone turns around.
 show(new URLSearchParams(location.search).has("booty"));
 import("./modes.js").then((module) => {

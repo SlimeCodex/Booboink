@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { ornaments, swingBell } from "./christmas.js";
+import { addButton } from "./counter.js";
 import { studioMap } from "./finishes.js";
 import { enableHeat, heat, heatScale, updateHeat } from "./heat.js";
 import { film, warmth, SPAN, HIP_SPAN } from "./imaging.js";
@@ -99,7 +100,11 @@ function show(mode) {
   button.setAttribute("aria-label", name + ". " + button.title);
 }
 
-button.addEventListener("click", () => show((uniforms.uMode.value + 1) % LOOKS.length));
+button.addEventListener("click", () => {
+  const mode = (uniforms.uMode.value + 1) % LOOKS.length;
+  show(mode);
+  if (mode !== MODE.STUDIO) addButton(LOOKS[mode][0].toLowerCase());
+});
 
 export function flash(hard) {
   if (uniforms.uMode.value === MODE.THERMAL) uniforms.uFlash.value = hard ? 1 : 0.76;

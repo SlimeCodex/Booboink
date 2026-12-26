@@ -1,3 +1,5 @@
+import { addButton } from "./counter.js";
+
 const TAU = 2 * Math.PI, BOINK_GAP = 0.10, BELL_GAP = 0.36;
 const BOINK_HZ = 259, BELL_HZ = 1850, FULL_HIT = 1.1, FULL_SWING = 15;
 const button = document.getElementById("sound");
@@ -77,6 +79,7 @@ button.addEventListener("click", () => {
     nextBoink = nextBell = 0;
     button.setAttribute("aria-pressed", "true");
     button.title = "Mute sound";
+    addButton("sound");
   } catch {
     mute();
     button.hidden = true;

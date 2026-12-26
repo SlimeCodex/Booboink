@@ -1,5 +1,6 @@
 // The chips, the hint line and the loading bar: frame counter, zoom and full screen buttons, privacy card,
 // ?debug sensor readout.
+import { addButton } from "./counter.js";
 import { sensor } from "./input.js";
 import { CHRISTMAS, LITE, OFF, lowerQuality, quality, qualityPinned, renderer, zoomBy } from "./stage.js";
 
@@ -53,6 +54,9 @@ document.getElementById("privacy").addEventListener("click", () => card.showModa
 card.addEventListener("click", (e) => {
   if (e.target === card) card.close();
 });
+for (const id of ["github", "follow", "coffee"]) {
+  document.getElementById(id).addEventListener("click", () => addButton(id));
+}
 
 addEventListener("pointerdown", (e) => {
   if (!DEBUG && !e.target.closest?.("button, a")) hint.style.opacity = 0;

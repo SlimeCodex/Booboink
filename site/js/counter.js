@@ -1,14 +1,15 @@
 // The two counters, boinks and jiggles: reads the site's totals, shows them on the tags at the right edge, hears
-// them change over one open stream, and sends this page's own in batches. Where no counter service answers (a
-// download, python serve.py) the tags count this tab alone and nothing is sent.
+// them change over one open stream, and sends this page's own in batches, with the buttons it used. Where no counter
+// service answers (a download, python serve.py) the tags count this tab alone and nothing is sent.
 const COUNTS = "api/counts", LIVE = "api/counts/live", SEND_EVERY_MS = 1000;
 const SLIDE_MS = 450, POP_MS = 220, POP_PX = 8;
 
 const tags = { boinks: document.getElementById("boinks"), jiggles: document.getElementById("jiggles") };
 // known is the site's totals as shown. A batch is what goes to the site: boinks, of which touch were made by a
-// finger and hard were hard ones, and jiggles. unsent is still filling; flying is on its way.
-const EMPTY = { boinks: 0, touch: 0, hard: 0, jiggles: 0 };
-let known = null, unsent = { ...EMPTY }, flying = null;
+// finger and hard were hard ones, jiggles, and buttons. unsent is still filling; flying is on its way.
+const empty = () => ({ boinks: 0, touch: 0, hard: 0, jiggles: 0, buttons: [] });
+let known = null, unsent = empty(), flying = null;
+const used = new Set();
 // heard is the highest totals the stream has told. A total only rises, so the highest is the newest.
 const heard = { boinks: 0, jiggles: 0 };
 let stream = null, local = false;
@@ -47,9 +48,20 @@ export function addJiggle() {
   pop(tags.jiggles);
 }
 
+// A button counts once per page, however often it is pressed. counter/stats.go lists the names it accepts.
+export function addButton(name) {
+  if (used.has(name)) return;
+  used.add(name);
+  unsent.buttons.push(name);
+}
+
+function nothingToSend() {
+  return unsent.boinks + unsent.jiggles + unsent.buttons.length === 0;
+}
+
 function take() {
   const batch = unsent;
-  unsent = { ...EMPTY };
+  unsent = empty();
   return batch;
 }
 
@@ -59,13 +71,15 @@ function latest(told) {
 }
 
 async function send() {
-  if (local || unsent.boinks + unsent.jiggles === 0 || flying) return;
+  if (local || nothingToSend() || flying) return;
   flying = take();
   let told = known;
   try {
     told = await ask({ method: "POST", body: JSON.stringify(flying) });
   } catch {
-    for (const key in flying) unsent[key] += flying[key];
+    const { buttons, ...numbers } = flying;
+    for (const key in numbers) unsent[key] += numbers[key];
+    unsent.buttons.push(...buttons);
   }
   flying = null;
   known = latest(told);
@@ -113,7 +127,7 @@ addEventListener("visibilitychange", () => {
   // still leaves.
   stream?.close();
   stream = null;
-  if (unsent.boinks + unsent.jiggles === 0) return;
+  if (nothingToSend()) return;
   const batch = take();
   if (!navigator.sendBeacon(COUNTS, JSON.stringify(batch))) unsent = batch;
 });

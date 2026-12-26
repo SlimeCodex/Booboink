@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { ornaments, swingBell } from "./christmas.js";
 import { studioMap } from "./finishes.js";
 import { enableHeat, heat, heatScale, updateHeat } from "./heat.js";
-import { film, warmth } from "./imaging.js";
+import { film, warmth, SPAN, HIP_SPAN } from "./imaging.js";
 import { noiseMap, surface } from "./look.js";
 import { springs } from "./physics.js";
 import { fragmentShader, vertexShader } from "./shaders.js";
@@ -22,13 +22,13 @@ const LOOKS = [
 ];
 const MODE = Object.fromEntries(LOOKS.map(([name], i) => [name, i]));
 const HOT_SPEED = 0.45, WARM_RATE = 6, COOL_RATE = 1.2, FLASH_RATE = 5;
-const button = document.getElementById("look"), parts = [];
-let radiograph, temperature, studioLights;
+const button = document.getElementById("look"), views = new WeakMap();
+let view, parts, studioLights;
 const uniforms = {
   uFade: fade, uMode: { value: MODE.STUDIO }, uTime: { value: 0 },
   uSpeed: { value: new THREE.Vector2() }, uFlash: { value: 0 }, uMotion: { value: 0 },
-  uHeat: { value: heat }, uHeatScale: { value: heatScale },
-  uMap: { value: null }, uNoise: { value: null },
+  uHeat: { value: heat }, uHeatScale: heatScale,
+  uMap: { value: null }, uNoise: { value: null }, mapScale: { value: 1000 / SPAN },
 };
 
 function filter({ fabric, cup, lift }) {
@@ -38,41 +38,59 @@ function filter({ fabric, cup, lift }) {
   });
 }
 
-export function enableLooks(model) {
-  model.traverse((mesh) => {
-    if (!mesh.isMesh) return;
-    parts.push({ mesh, surface: surface(mesh), geometry: mesh.geometry, studio: mesh.material });
-  });
-  show(MODE.STUDIO);
+export function enableLooks(model, rear) {
+  if (!views.has(model)) {
+    const meshes = [];
+    model.traverse((mesh) => {
+      if (!mesh.isMesh) return;
+      meshes.push({ mesh, surface: surface(mesh), geometry: mesh.geometry, studio: mesh.material });
+    });
+    views.set(model, { meshes, rear });
+  }
+  view = views.get(model);
+  uniforms.mapScale.value = 1000 / (rear ? HIP_SPAN : SPAN);
+  parts = view.meshes;
+  show(uniforms.uMode.value);
   button.disabled = false;
+}
+
+// Snow and trim need the original indexed meshes when this model returns.
+export function restoreStudio() {
+  for (const { mesh, geometry, studio } of parts) {
+    mesh.geometry = geometry;
+    mesh.material = studio;
+    mesh.castShadow = mesh.receiveShadow = true;
+  }
 }
 
 function show(mode) {
   const [, name, glow] = LOOKS[mode];
   const studio = mode === MODE.STUDIO;
-  ornaments.visible = studio;
-  if (studio && ornaments.parent) swingBell(0);
   uniforms.uMode.value = mode;
   uniforms.uFlash.value = 0;
   uniforms.uMotion.value = 0;
   uniforms.uSpeed.value.set(0, 0);
   const thermal = mode === MODE.THERMAL;
   thermalCamera(thermal);
-  enableHeat(thermal || mode === MODE.TOUCH, thermal);
+  enableHeat(thermal || mode === MODE.TOUCH, thermal, view.rear);
   if (!studio) uniforms.uNoise.value = noiseMap();
   if (thermal || mode === MODE.XRAY) {
-    uniforms.uMap.value = thermal ? (temperature ??= warmth()) : (radiograph ??= film());
+    uniforms.uMap.value = thermal ? (view.temperature ??= warmth(view.rear)) : (view.radiograph ??= film(view.rear));
   } else if (mode === MODE.METAL || mode === MODE.BUBBLE || mode === MODE.JELLY) {
     uniforms.uMap.value = studioLights ??= studioMap();
   }
-  for (const part of parts) {
+  ornaments.visible = studio;
+  if (studio) {
+    restoreStudio();
+    if (ornaments.parent) swingBell(0);
+  } else for (const part of parts) {
     const { mesh, geometry } = part;
     // Separate triangle corners only when the mesh viewer needs barycentric coordinates.
     if (mode === MODE.MESH) mesh.geometry = part.triangles ??= geometry.toNonIndexed();
     else if (mode === MODE.STRESS) mesh.geometry = part.strain ??= strainGeometry(geometry);
     else mesh.geometry = geometry;
-    mesh.material = studio ? part.studio : (part.filter ??= filter(part.surface));
-    mesh.castShadow = mesh.receiveShadow = studio;
+    mesh.material = part.filter ??= filter(part.surface);
+    mesh.castShadow = mesh.receiveShadow = false;
   }
   document.body.style.setProperty("--glow", glow);
   document.body.classList.toggle("filtered", !studio);

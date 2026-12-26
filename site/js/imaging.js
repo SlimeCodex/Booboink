@@ -2,15 +2,15 @@ import * as THREE from "three";
 import { projectBones } from "./bones.js";
 
 // Front projection, in mm from the centre of the frame. Only the surface moves over the ribs.
-export const SPAN = 320;
+export const SPAN = 320, HIP_SPAN = 440;
 const FILM_SIZE = 896, THERMAL_SIZE = 256, SEED = 187;
 
-function sheet(size) {
+function sheet(size, span = SPAN) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d", { alpha: false });
   ctx.translate(size / 2, size / 2);
-  ctx.scale(size / SPAN, size / SPAN);
+  ctx.scale(size / span, size / span);
   ctx.lineJoin = ctx.lineCap = "round";
   ctx.globalCompositeOperation = "lighter";
   return ctx;
@@ -78,7 +78,19 @@ function lung(ctx, side) {
   ctx.restore();
 }
 
-export function film() {
+export function film(rear = false) {
+  if (rear) {
+    const ctx = sheet(FILM_SIZE, HIP_SPAN);
+    cloud(ctx, 0, -100, 166, 210, 85);
+    cloud(ctx, 0, -40, 62, 223, 39);
+    for (const s of [-1, 1]) {
+      cloud(ctx, s * 94, 75, 104, 257, 105);
+      cloud(ctx, s * 109, -32, 62, 75, 27);
+      cloud(ctx, s * 79, 118, 64, 187, 26);
+    }
+    projectBones(ctx, HIP_SPAN, true);
+    return new THREE.CanvasTexture(ctx.canvas);
+  }
   const ctx = sheet(FILM_SIZE);
   cloud(ctx, 0, 7, 192, 350, 103);
   cloud(ctx, 0, 110, 146, 85, 55);
@@ -107,7 +119,23 @@ export function film() {
   return new THREE.CanvasTexture(ctx.canvas);
 }
 
-export function warmth() {
+export function warmth(rear = false) {
+  if (rear) {
+    const ctx = sheet(THERMAL_SIZE, HIP_SPAN);
+    cloud(ctx, 0, -86, 73, 205, 90);
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.scale(side, 1);
+      cloud(ctx, 80, 10, 92, 121, 69);
+      cloud(ctx, 67, 101, 91, 26, 103);
+      cloud(ctx, 51, 144, 45, 140, 88);
+      cloud(ctx, 119, -53, 46, 104, 85);
+      ctx.translate(9, 43);
+      branches(ctx, SEED + side, 44, 9, 3.7, 27);
+      ctx.restore();
+    }
+    return new THREE.CanvasTexture(ctx.canvas);
+  }
   const ctx = sheet(THERMAL_SIZE);
   cloud(ctx, -2, -22, 34, 70, 66);
   cloud(ctx, 8, -83, 98, 64, 69);

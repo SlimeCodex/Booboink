@@ -1,40 +1,74 @@
 // Entry: loads the model, dresses it, and runs the frame loop.
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { advanceCloth, fitCloth } from "./cloth.js";
 import { addBoink, addJiggle } from "./counter.js";
 import { countFrame, loadFailed, showLoading } from "./hud.js";
-import { dragging } from "./input.js";
+import { dragging, resetGrip } from "./input.js";
 import { materialFor } from "./look.js";
 import { advance, attach, onBoink, onJiggle } from "./physics.js";
-import { CHRISTMAS, OFF, camera, easeZoom, renderer, scene } from "./stage.js";
+import { CHRISTMAS, OFF, camera, easeZoom, frameModel, renderer, scene } from "./stage.js";
 import { dress, ornaments, swingBell } from "./christmas.js";
 import { fall, shakeSnow, startSnow } from "./snow.js";
 import { playBoink, ringBell } from "./sound.js";
 
-const MODEL = "booboink.glb", MAX_FRAME_S = 0.05, HAPTIC_MS = 12;
-let modes;
+const MAX_FRAME_S = 0.05, HAPTIC_MS = 12;
+const turn = document.getElementById("turn"), models = new Map();
+let modes, active, rear;
 
-new GLTFLoader().load(MODEL, (gltf) => {
-  gltf.scene.traverse((ob) => {
+async function load(rear) {
+  if (models.has(rear)) return models.get(rear);
+  const path = rear ? "booty.glb" : "booboink.glb";
+  const { scene: model } = await new GLTFLoader().loadAsync(path, (progress) =>
+    showLoading(progress.total ? 0.95 * progress.loaded / progress.total : 0));
+  model.traverse((ob) => {
     if (!ob.isMesh) return;
     ob.material = materialFor(ob);
     ob.castShadow = ob.receiveShadow = true;
     ob.frustumCulled = false;
   });
-  scene.add(gltf.scene);
-  gltf.scene.updateMatrixWorld(true);
-  attach(gltf.scene);
-  if (CHRISTMAS) {
-    dress(gltf.scene);
-    if (!OFF.has("snow")) startSnow(gltf.scene, ornaments);
-    scene.add(ornaments);
+  models.set(rear, model);
+  return model;
+}
+
+async function show(nextRear) {
+  turn.disabled = true;
+  try {
+    const next = await load(nextRear);
+    if (active) {
+      modes?.restoreStudio();
+      scene.remove(active);
+    }
+    active = next;
+    rear = nextRear;
+    scene.add(active);
+    frameModel(rear);
+    resetGrip(rear);
+    attach(active, rear);
+    fitCloth(rear ? active : null);
+    if (CHRISTMAS) {
+      dress(active, rear);
+      if (!OFF.has("snow")) startSnow(active, ornaments, rear);
+      if (!ornaments.parent) scene.add(ornaments);
+    }
+    modes?.enableLooks(active, rear);
+    const name = rear ? "Booty Boink Simulator" : "Boobies Boink Simulator";
+    document.getElementById("name").textContent = name;
+    document.title = `Booboink: ${name}`;
+    showLoading(1);
+  } catch (error) {
+    console.error(error);
+    loadFailed();
   }
-  showLoading(1);
-  // Studio can start even on a connection that drops while the optional shaders load.
-  import("./modes.js").then((module) => {
-    module.enableLooks(gltf.scene);
-    modes = module;
-  }).catch((error) => console.warn("Extra looks unavailable", error));
-}, (progress) => showLoading(progress.total > 0 ? progress.loaded / progress.total : 0), loadFailed);
+  turn.disabled = !active;
+}
+
+turn.addEventListener("click", () => show(!rear));
+// ?booty opens on the rear figure. Without it the second model loads only when someone turns around.
+show(new URLSearchParams(location.search).has("booty"));
+import("./modes.js").then((module) => {
+  modes = module;
+  if (active) modes.enableLooks(active, rear);
+}).catch((error) => console.warn("Extra looks unavailable", error));
 
 onBoink((hard, speed) => {
   modes?.flash(hard);
@@ -54,8 +88,11 @@ renderer.setAnimationLoop((now) => {
   const elapsed = Math.max(0, (now - last) / 1000), dt = Math.min(elapsed, MAX_FRAME_S);
   last = now;
   advance(dt);
+  advanceCloth(dt);
   easeZoom(dt);
   if (ornaments.parent && ornaments.visible) {
+    // Both the snow and the bell read posed vertices before the renderer runs.
+    active.updateMatrixWorld(true);
     const strike = swingBell(dt);
     if (strike) ringBell(strike);
     fall(dt);

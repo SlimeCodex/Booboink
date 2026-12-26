@@ -3,8 +3,12 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
 export const CHRISTMAS = true;
-const TARGET = new THREE.Vector3(0, 0.012, 0.09), CAMERA_RAISE = 0.02, FIT_W = 0.35, FIT_H = 0.25, FOV = 18;
-export const FADE_W = 0.315, FADE_H = 0.143;
+const TARGET = new THREE.Vector3(0, 0.012, 0.09), CAMERA_RAISE = 0.02, FOV = 18;
+const FRONT = { width: 0.35, height: 0.25, fade: 0.143, centre: 0.012 };
+const REAR = { width: 0.402, height: 0.304, fade: 0.19, centre: -0.003 };
+export const FADE_W = 0.315;
+export let FADE_H = FRONT.fade;
+let fit = FRONT;
 const ZOOM_MAX = 3, ZOOM_EASE = 10;
 const SENSOR_WIDTH = 320;
 const KEY = { color: CHRISTMAS ? 0xffead8 : 0xfff2ea, intensity: 3.0, from: [-1.3, 1.15, 0.98] };
@@ -30,7 +34,8 @@ const asked = LITE ? LOWEST_QUALITY : params.get("quality");
 export const qualityPinned = asked !== null;
 export let quality = qualityPinned ? THREE.MathUtils.clamp(Math.round(Number(asked)) || 0, 0, LOWEST_QUALITY) : 0;
 
-// ?off=aa,env,fade,shader,sheen,snow leaves parts of the picture out, to find the one a device cannot cope with:
+// ?off=cloth skips the rear cloth simulation. Other switches isolate the rendering cost:
+// ?off=aa,env,fade,shader,sheen,snow
 // edge smoothing, the reflected room, the edge fade, skin and cloth detail, sheen and snow.
 export const OFF = new Set((params.get("off") ?? "").split(",").filter(Boolean));
 
@@ -65,7 +70,7 @@ scene.add(new THREE.HemisphereLight(AMBIENT.sky, AMBIENT.ground, AMBIENT.intensi
 
 let thermal = false;
 function applyQuality() {
-  const sample = thermal ? SENSOR_WIDTH / Math.min(innerWidth, innerHeight * FIT_W / FIT_H) : Infinity;
+  const sample = thermal ? SENSOR_WIDTH / Math.min(innerWidth, innerHeight * fit.width / fit.height) : Infinity;
   const ratio = Math.min(devicePixelRatio, QUALITY[quality].pixelRatio, sample);
   renderer.setDrawingBufferSize(innerWidth, innerHeight, ratio);
   key.castShadow = QUALITY[quality].shadows;
@@ -97,7 +102,7 @@ let zoom = 1, zoomGoal = 1;
 function frame() {
   const h = innerHeight, wide = Math.tan(THREE.MathUtils.degToRad(FOV / 2)), t = wide / zoom;
   camera.aspect = innerWidth / h;
-  const d = Math.max(FIT_H / 2 / wide, FIT_W / 2 / (wide * camera.aspect));
+  const d = Math.max(fit.height / 2 / wide, fit.width / 2 / (wide * camera.aspect));
   camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(t));
   camera.position.set(TARGET.x, TARGET.y + CAMERA_RAISE, TARGET.z + d);
   camera.lookAt(TARGET);
@@ -115,6 +120,13 @@ function resize() {
 }
 addEventListener("resize", resize);
 resize();
+
+export function frameModel(rear) {
+  fit = rear ? REAR : FRONT;
+  TARGET.y = fit.centre;
+  FADE_H = fit.fade;
+  resize();
+}
 
 export function zoomBy(factor) {
   zoomGoal = THREE.MathUtils.clamp(zoomGoal * factor, 1, ZOOM_MAX);

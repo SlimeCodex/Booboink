@@ -9,6 +9,7 @@ const ZOOM_STEP = 1.3, WHEEL_GAIN = 0.001, NO_SENSOR_AFTER_MS = 4000;
 // count: the shaders are still being built.
 const SLOW_FPS = 20, CRAWL_FPS = 8, SLOW_SECONDS = 3, SETTLE_MS = 3000, RELOAD_AFTER_MS = 1500;
 const DEBUG = location.search.includes("debug");
+const NOT_LOADED = "The model did not load. Reload the page.";
 
 const hint = document.getElementById("hint"), fps = document.getElementById("fps");
 const card = document.getElementById("card"), loading = document.getElementById("loading");
@@ -23,13 +24,14 @@ export function countFrame() {
 export function showLoading(fraction) {
   loading.firstElementChild.style.width = `${Math.min(fraction, 1) * 100}%`;
   loading.classList.toggle("done", fraction >= 1);
+  if (fraction >= 1 && hint.textContent === NOT_LOADED) hint.style.opacity = 0;
   if (fraction >= 1 && judgeFrom === Infinity) judgeFrom = performance.now() + SETTLE_MS;
 }
 
 export function loadFailed() {
   loading.classList.add("done");
   hint.style.opacity = 1;
-  hint.textContent = "The model did not load. Reload the page.";
+  hint.textContent = NOT_LOADED;
 }
 
 // Zoom is on buttons and the mouse wheel; a pinch would fight with two fingers holding the two sides.

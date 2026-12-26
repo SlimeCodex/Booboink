@@ -144,8 +144,12 @@ function resize() {
   }
 }
 
-export function startSnow(model, ornaments) {
-  makeSurface(model);
+export function startSnow(model, ornaments, rear) {
+  // Settled flakes reference triangles on the previous model.
+  flakes.length = resting = stir = time = geometry.instanceCount = 0;
+  strokes.clear();
+  jolt = false;
+  makeSurface(model, rear);
   ornaments.add(snow);
   onDrag((id, x, y, endX, endY) => {
     if (!ornaments.visible) return;

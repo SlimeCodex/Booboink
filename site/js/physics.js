@@ -1,14 +1,19 @@
-// The jiggle: one damped spring per breast with a softer tip on it, a soft contact between the two, and the bone
-// pose that shows it.
+// Paired damped springs, secondary motion and soft contact.
 import * as THREE from "three";
 
-const FREQ_HZ = 2.0, DAMPING = 0.12, MAX_TRAVEL = 0.035, OVERTRAVEL = 1.3, DEPTH_GAIN = 0.5, PRESS_IN = 0.008;
-// The second mass is a little faster and more damped, so the two fall out of step.
-const FREQ_SPREAD = 0.06, DAMPING_SPREAD = 0.1;
-const CONTACT_GAP = 0.015, CONTACT_STIFFNESS = 150, CONTACT_SOFT = 0.012, CONTACT_DRAG = 30, CONTACT_MAX = 0.022;
-// BREAST_RADIUS is BREAST_RX in model/booboink/body.py.
-const BREAST_RADIUS = 0.078, SQUASH = 0.8;
-const SWING = 2.5, SLIDE = 0.85, SUBSTEP_HZ = 240;
+const FRONT = {
+  bones: ["breast_L", "breast_R"], tips: ["tip_L", "tip_R"],
+  hz: 2.0, damping: 0.12, spread: 0.06, travel: 0.035, gap: 0.015, radius: 0.078,
+  swing: 2.5, slide: 0.85, followHz: 3.3, followGain: 0.6, coupling: 0, drag: 0, driveGain: 1, stop: 0,
+};
+const REAR = {
+  bones: ["hip_L", "hip_R"], tips: ["follow_L", "follow_R"],
+  hz: 1.62, damping: 0.16, spread: 0.14, travel: 0.033, gap: 0.005, radius: 0.091,
+  swing: 2.3, slide: 0.77, followHz: 2.85, followGain: 0.54, coupling: 22, drag: 1.8, driveGain: 0.68, stop: 0.4,
+};
+const OVERTRAVEL = 1.3, DEPTH_GAIN = 0.5, PRESS_IN = 0.008, DAMPING_SPREAD = 0.1;
+const CONTACT_STIFFNESS = 150, CONTACT_SOFT = 0.012, CONTACT_DRAG = 30, CONTACT_MAX = 0.022;
+const SQUASH = 0.8, SUBSTEP_HZ = 240;
 // A boink is the two masses hitting each other: it counts when their overlap passes BOINK_PRESS, and not again
 // until they have parted. It is a hard one when they close faster than BOINK_HARD, in metres per second.
 const BOINK_PRESS = 0.003, BOINK_HARD = 0.7;
@@ -20,14 +25,10 @@ const BOINK_PRESS = 0.003, BOINK_HARD = 0.7;
 // mass belongs to the same one. The next also needs a new push, a drag or the phone's pull changing by more than
 // JIGGLE_PUSH, so the bounces that die out on a phone held still count nothing.
 const JIGGLE_SPEED = 0.2, JIGGLE_REST = 0.06, JIGGLE_STILL = 0.2, JIGGLE_GAP = 0.3, JIGGLE_PUSH = 2.5;
-// Each mass has a softer tip: a lighter mass on a faster spring that rides on the main one. It sags further under
-// a steady pull, goes further than the main mass at the end of a swing and rings on after it has stopped. It feels
-// TIP_GAIN of what moves the main mass and never pushes back, so boinks and jiggles count as they did without it.
-// TIP_SWING leans the tip the way it has moved, in radians per metre.
-const TIP_FREQ_HZ = 3.3, TIP_DAMPING = 0.2, TIP_GAIN = 0.6, TIP_TRAVEL = 0.012, TIP_SWING = 4;
-const TIP_W = 2 * Math.PI * TIP_FREQ_HZ;
-// Same as BONES in model/booboink/rig.py.
-const BONES = ["breast_L", "breast_R"], TIPS = ["tip_L", "tip_R"];
+// The follower never pushes back, so secondary motion cannot count as a hit.
+const TIP_DAMPING = 0.2, TIP_TRAVEL = 0.012, TIP_SWING = 4;
+let rig = FRONT, tipW = 2 * Math.PI * FRONT.followHz;
+const link = new THREE.Vector3();
 
 // Input writes drive, the acceleration on both masses, and calls nudge for a drag.
 export const drive = new THREE.Vector3();
@@ -45,21 +46,31 @@ export function onBoink(fn) {
   heard = fn;
 }
 
-export function attach(model) {
-  BONES.forEach((name, i) => {
+export function attach(model, rear = false) {
+  springs.length = 0;
+  rig = rear ? REAR : FRONT;
+  tipW = 2 * Math.PI * rig.followHz;
+  press = 0;
+  parted = true;
+  pushed = false;
+  sinceJiggle = JIGGLE_GAP;
+  driveAtJiggle.copy(drive);
+  model.traverse(ob => { if (ob.isSkinnedMesh) ob.skeleton.pose(); });
+  model.updateMatrixWorld(true);
+  rig.bones.forEach((name, i) => {
     const bone = model.getObjectByName(name);
     // which of the bone's own axes points sideways, to squash along it
     const world = bone.getWorldQuaternion(new THREE.Quaternion());
     const along = (axis) => new THREE.Vector3().setComponent(axis, 1).applyQuaternion(world);
     const side = [0, 1, 2].sort((p, q) => Math.abs(along(q).x) - Math.abs(along(p).x))[0];
-    const tip = model.getObjectByName(TIPS[i]);
+    const tip = model.getObjectByName(rig.tips[i]);
     springs.push({ bone, restP: bone.position.clone(), restQ: bone.quaternion.clone(), side,
                    tip, tipP: tip.position.clone(), tipQ: tip.quaternion.clone(), tipToLocal: world.clone().invert(),
                    y: new THREE.Vector3(), u: new THREE.Vector3(),
                    toLocal: bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert(),
                    centre: bone.getWorldPosition(new THREE.Vector3()),
                    x: new THREE.Vector3(), v: new THREE.Vector3(), heading: new THREE.Vector3(), slow: 0,
-                   w: 2 * Math.PI * FREQ_HZ * (1 + FREQ_SPREAD * i), zeta: DAMPING * (1 + DAMPING_SPREAD * i) });
+                   w: 2 * Math.PI * rig.hz * (1 + rig.spread * i), zeta: rig.damping * (1 + DAMPING_SPREAD * i) });
   });
   restGap = springs[0].centre.distanceTo(springs[1].centre);
 }
@@ -77,6 +88,7 @@ export function nudge(spring, vx, vy) {
 }
 
 export function advance(dt) {
+  if (!springs.length) return;
   const n = Math.max(1, Math.round(dt * SUBSTEP_HZ));
   for (let i = 0; i < n; i++) step(dt / n);
   pose();
@@ -84,6 +96,8 @@ export function advance(dt) {
 
 function step(dt) {
   const push = contact();
+  const [a, b] = springs;
+  link.subVectors(b.x, a.x).multiplyScalar(rig.coupling).addScaledVector(b.v, rig.drag).addScaledVector(a.v, -rig.drag);
   if (press === 0) parted = true;
   else if (parted && press > BOINK_PRESS) {
     parted = false;
@@ -91,22 +105,22 @@ function step(dt) {
     heard(speed > BOINK_HARD, speed);
   }
   springs.forEach((s, i) => {
-    force.copy(drive);
+    force.copy(drive).multiplyScalar(rig.driveGain);
     force.z *= DEPTH_GAIN;
-    const stretch = 1 + (s.x.length() / MAX_TRAVEL) ** 2;
+    lag.copy(force);
+    const fraction = s.x.length() / rig.travel;
+    const stretch = 1 + fraction ** 2 + rig.stop * fraction ** 6;
     force.addScaledVector(s.x, -s.w * s.w * stretch).addScaledVector(s.v, -2 * s.zeta * s.w);
     force.addScaledVector(apart, i === 0 ? push : -push);
-    // the tip, seen from the main mass: it lags behind whatever moves that mass apart from the drive
-    lag.copy(drive);
-    lag.z *= DEPTH_GAIN;
-    lag.sub(force).multiplyScalar(TIP_GAIN);
-    lag.addScaledVector(s.y, -TIP_W * TIP_W).addScaledVector(s.u, -2 * TIP_DAMPING * TIP_W);
+    force.addScaledVector(link, i === 0 ? 1 : -1);
+    lag.sub(force).multiplyScalar(rig.followGain);
+    lag.addScaledVector(s.y, -tipW * tipW).addScaledVector(s.u, -2 * TIP_DAMPING * tipW);
     s.u.addScaledVector(lag, dt);
     s.y.addScaledVector(s.u, dt).clampLength(0, TIP_TRAVEL);
     s.v.addScaledVector(force, dt);
     s.x.addScaledVector(s.v, dt);
-    s.x.clampLength(0, OVERTRAVEL * MAX_TRAVEL);
-    // the ribcage is behind it: the mass can swing out freely but only press in a little
+    s.x.clampLength(0, OVERTRAVEL * rig.travel);
+    // The underlying bone limits compression.
     if (s.x.z < -PRESS_IN) {
       s.x.z = -PRESS_IN;
       s.v.z = Math.max(s.v.z, 0);
@@ -152,14 +166,11 @@ function closing() {
   return springs[0].v.dot(apart) - springs[1].v.dot(apart);
 }
 
-// Soft contact between the two masses. They touch once they have closed CONTACT_GAP from rest; past that, press is
-// how far they overlap, and they push apart with a force that grows with it. Drag acts both ways while they touch,
-// because flesh absorbs the hit: without it they bounce off each other like rubber balls.
-// The overlap is not a wall: pose() shows it as each mass squashed sideways.
+// Drag dissipates energy while the two sides compress.
 function contact() {
   press = 0;
   if (springs.length < 2) return 0;
-  press = Math.max(0, restGap - CONTACT_GAP - separate());
+  press = Math.max(0, restGap - rig.gap - separate());
   if (press === 0) return 0;
   return (CONTACT_STIFFNESS * press * (1 + (press / CONTACT_SOFT) ** 2) - CONTACT_DRAG * closing()) / 2;
 }
@@ -168,7 +179,7 @@ function contact() {
 function settle() {
   if (springs.length < 2) return;
   const [a, b] = springs;
-  const limit = restGap - CONTACT_GAP - CONTACT_MAX, gap = separate();
+  const limit = restGap - rig.gap - CONTACT_MAX, gap = separate();
   if (gap >= limit) return;
   a.x.addScaledVector(apart, (limit - gap) / 2);
   b.x.addScaledVector(apart, (gap - limit) / 2);
@@ -182,11 +193,11 @@ function settle() {
 function pose() {
   // each mass narrows by its share of the overlap, a little exaggerated so it reads, and keeps its volume by
   // growing forward and up
-  const narrow = 1 - SQUASH * Math.min(press, CONTACT_MAX) / BREAST_RADIUS, grow = 1 / Math.sqrt(narrow);
+  const narrow = 1 - SQUASH * Math.min(press, CONTACT_MAX) / rig.radius, grow = 1 / Math.sqrt(narrow);
   for (const s of springs) {
-    offset.copy(s.x).multiplyScalar(SLIDE).applyQuaternion(s.toLocal);
+    offset.copy(s.x).multiplyScalar(rig.slide).applyQuaternion(s.toLocal);
     s.bone.position.copy(s.restP).add(offset);
-    lean(s.bone, s.x, SWING, s.toLocal, s.restQ);
+    lean(s.bone, s.x, rig.swing, s.toLocal, s.restQ);
     s.bone.scale.setScalar(grow).setComponent(s.side, narrow);
     s.tip.position.copy(s.tipP).add(offset.copy(s.y).applyQuaternion(s.tipToLocal));
     lean(s.tip, s.y, TIP_SWING, s.tipToLocal, s.tipQ);

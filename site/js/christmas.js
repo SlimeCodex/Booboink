@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { BELL_TAIL, KNOT_SECTIONS } from "./cloth.js";
 import { fur } from "./fur.js";
 import { sensor } from "./input.js";
 import { surface } from "./look.js";
@@ -11,6 +12,7 @@ const CONTACT = Math.cos(0.14), RELEASE = Math.cos(0.10), MIN_STRIKE = 2.2, FRIC
 const SHELL_DRAG = 6, CLAPPER_DRAG = 2.5;
 const SEGMENTS = 36, CENTER = 0.003, CORD_RADIUS = 0.0021;
 const WIRE = 0.00077, LOOP_RADIUS = CORD_RADIUS + WIRE + 0.00008, LOOP_WIDTH = 0.0028;
+const TAIL_SEGMENTS = 27;
 // Radius and height of the flared brass shell in mm, including the rolled lip and hollow underside.
 const PROFILE = [
   [0, 1.0], [0.72, 0.78], [1.03, 0.4], [1.1, 0], [1.03, -0.4], [0.78, -0.83],
@@ -25,6 +27,8 @@ const cord = new THREE.Vector3(), front = new THREE.Vector3(0, 0, 1), side = new
 const force = new THREE.Vector3(), velocity = new THREE.Vector3(), previous = new THREE.Vector3();
 const shell = new THREE.Vector3(), tongue = new THREE.Vector3(), spin = new THREE.Vector3(), swing = new THREE.Vector3();
 const normal = new THREE.Vector3(), basis = new THREE.Matrix4();
+const contactPlane = new THREE.Vector3(), bounds = new THREE.Box3(), neck = [];
+const trims = new WeakMap();
 let tie, skin, support, loop, bell, clapper, lift, touching = false;
 
 function makeBell() {
@@ -45,14 +49,7 @@ function makeBell() {
   return mesh;
 }
 
-export function dress(model) {
-  tie = model.getObjectByName("ties");
-  lift = surface(tie).lift;
-  skin = model.getObjectByName("body");
-  const positions = tie.geometry.attributes.position;
-  for (let i = 0; i < positions.count; i++) {
-    if (Math.abs(positions.getX(i)) < CENTER) samples.push(i);
-  }
+function makePendant() {
   bell = makeBell();
   const brass = bell.material.clone();
   brass.vertexColors = false;
@@ -62,7 +59,30 @@ export function dress(model) {
   loop.castShadow = true;
   clapper = new THREE.Mesh(new THREE.SphereGeometry(0.00235, 20, 12), brass);
   clapper.name = "clapper";
-  ornaments.add(...fur(model), loop, bell, clapper);
+}
+
+export function dress(model, rear) {
+  if (!trims.has(model)) trims.set(model, fur(model));
+  ornaments.clear();
+  ornaments.add(...trims.get(model));
+  tie = model.getObjectByName(rear ? "bands" : "ties");
+  lift = surface(tie).lift;
+  skin = model.getObjectByName("body");
+  const { position, uv1 } = tie.geometry.attributes;
+  samples.length = neck.length = 0;
+  for (let i = 0; i < position.count; i++) {
+    if (!rear) {
+      if (Math.abs(position.getX(i)) < CENTER) samples.push(i);
+    } else if (uv1?.getX(i) === BELL_TAIL) {
+      // The ring straddles the last two narrow sections before the stopper knot.
+      const fromTip = Math.round((1 - uv1.getY(i)) * TAIL_SEGMENTS);
+      if (fromTip === KNOT_SECTIONS + 1) samples.push(i);
+      if (fromTip === KNOT_SECTIONS) neck.push(i);
+    }
+  }
+  if (!samples.length || (rear && !neck.length)) return;
+  if (!bell) makePendant();
+  ornaments.add(loop, bell, clapper);
   anchor();
   const vertices = skin.geometry.attributes.position;
   let nearest = Infinity;
@@ -73,20 +93,33 @@ export function dress(model) {
       support = i;
     }
   }
+  contactPlane.copy(front);
+  if (rear) contactPlane.fromBufferAttribute(skin.geometry.attributes.normal, support).normalize();
   swingBell(0);
 }
 
+function cordCentre(indices, target) {
+  bounds.makeEmpty();
+  for (const i of indices) bounds.expandByPoint(tie.getVertexPosition(i, point).applyMatrix4(tie.matrixWorld));
+  return bounds.getCenter(target);
+}
+
 function anchor() {
-  // Sample the two centre rings after posing, before the renderer updates the skeleton.
-  tie.skeleton.bones[0].updateWorldMatrix(true, true);
-  pivot.set(0, 0, 0);
-  cord.set(0, 0, 0);
-  for (const i of samples) {
-    tie.getVertexPosition(i, point).applyMatrix4(tie.matrixWorld);
-    pivot.add(point);
-    cord.addScaledVector(point, Math.sign(tie.geometry.attributes.position.getX(i)));
+  if (tie.name === "bands") {
+    cordCentre(samples, pivot);
+    cordCentre(neck, cord);
+    pivot.lerp(cord, 0.5);
+    cord.sub(pivot);
+  } else {
+    pivot.set(0, 0, 0);
+    cord.set(0, 0, 0);
+    for (const i of samples) {
+      tie.getVertexPosition(i, point).applyMatrix4(tie.matrixWorld);
+      pivot.add(point);
+      cord.addScaledVector(point, Math.sign(tie.geometry.attributes.position.getX(i)));
+    }
+    pivot.multiplyScalar(1 / samples.length);
   }
-  pivot.multiplyScalar(1 / samples.length);
   // The cord shader lifts depth alone. Move the loop along the same sightline to keep it centred.
   loop.position.copy(pivot);
   if (!OFF.has("shader")) loop.position.lerp(camera.position, lift / (camera.position.z - pivot.z));
@@ -94,9 +127,15 @@ function anchor() {
   loop.quaternion.setFromUnitVectors(front, normal);
   side.copy(front).addScaledVector(normal, -normal.z).normalize();
   bell.position.copy(loop.position).addScaledVector(side, LOOP_RADIUS);
-  pivot.z += lift + CORD_RADIUS;
-  cord.z = 0;
-  cord.normalize();
+  if (tie.name === "bands") {
+    pivot.copy(bell.position);
+    cord.copy(normal);
+  } else {
+    pivot.z += lift + CORD_RADIUS;
+    cord.z = 0;
+    cord.normalize();
+    side.copy(front);
+  }
 }
 
 function advance(axis, rate, length, drag, h) {
@@ -126,6 +165,7 @@ function constrain(axis, rate, plane, limit, motion = null) {
 }
 
 export function swingBell(dt) {
+  if (!bell?.parent) return 0;
   anchor();
   // The corrected sensor reading already includes both gravity and phone acceleration.
   if (sensor.good) force.copy(sensor.felt).negate();
@@ -149,18 +189,19 @@ export function swingBell(dt) {
   }
   previous.copy(pivot);
   skin.getVertexPosition(support, point).applyMatrix4(skin.matrixWorld);
-  const back = THREE.MathUtils.clamp((point.z + RIM_RADIUS - pivot.z) / RIM_DEPTH, -0.7, 0.5);
+  const distance = point.sub(pivot).dot(contactPlane);
+  const back = THREE.MathUtils.clamp((distance + RIM_RADIUS) / RIM_DEPTH, -0.7, 0.5);
   const steps = Math.max(1, Math.ceil(dt * STEP_HZ)), h = dt / steps;
   let strike = 0;
   for (let i = 0; i < steps; i++) {
     advance(shell, spin, SHELL_LENGTH, SHELL_DRAG, h);
     advance(tongue, swing, CLAPPER_LENGTH, CLAPPER_DRAG, h);
-    const pressure = constrain(shell, spin, front, back);
+    const pressure = constrain(shell, spin, contactPlane, back);
     if (pressure > 0) spin.setLength(Math.max(0, spin.length() - FRICTION * pressure));
-    // The rim rides over the raised cord on either side of the hanging loop.
-    side.copy(cord).multiplyScalar(shell.dot(cord) > 0 ? -2 : 2);
-    side.z = 1;
-    constrain(shell, spin, side.normalize(), -0.38);
+    // The rim rides over the cord on either side of the hanging loop.
+    point.copy(side).addScaledVector(cord, shell.dot(cord) > 0 ? -2 : 2);
+    constrain(shell, spin, point.normalize(), -0.38);
+    if (tie.name === "bands") constrain(shell, spin, side, 0);
     // Pressure against the rim is one contact until the clapper pulls away.
     const hit = constrain(tongue, swing, shell, CONTACT, spin);
     if (hit > 0) {

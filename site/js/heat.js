@@ -1,19 +1,22 @@
 import * as THREE from "three";
 import { camera, renderer } from "./stage.js";
 
-const SIZE = 192, SPAN = 0.36, RADIUS = 13, COOL_SECONDS = 2.8;
+const SIZE = 192, RADIUS = 13, COOL_SECONDS = 2.8;
+let span = 0.36;
 const SAMPLE_STEP = 14, PICK_RADIUS = 0.022;
 const DIFFUSION_HZ = 30, SPREAD = 0.19, COOLING = 0.955;
 const pixels = new Uint8Array(SIZE * SIZE);
 const previous = new Uint8Array(pixels.length);
 export const heat = new THREE.DataTexture(pixels, SIZE, SIZE, THREE.RedFormat);
 heat.magFilter = heat.minFilter = THREE.LinearFilter;
-export const heatScale = 1 / SPAN;
+export const heatScale = { value: 1 / span };
 
 const fingers = new Map(), point = new THREE.Vector3(), hit = new THREE.Vector2();
 let active = false, diffuse = false, remaining = 0, decay = 0;
 
-export function enableHeat(enabled, thermal) {
+export function enableHeat(enabled, thermal, rear) {
+  span = rear ? 0.46 : 0.36;
+  heatScale.value = 1 / span;
   active = enabled;
   diffuse = thermal;
   fingers.clear();
@@ -58,7 +61,7 @@ function locate(finger, parts) {
     }
   }
   if (best === PICK_RADIUS ** 2) return null;
-  return hit.multiplyScalar(SIZE / SPAN).addScalar(SIZE / 2);
+  return hit.multiplyScalar(SIZE / span).addScalar(SIZE / 2);
 }
 
 function stamp(x, y) {

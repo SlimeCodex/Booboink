@@ -11,6 +11,28 @@ const RIBS = [
   [69, 104, -5, 36, 0, 0, 5.7], [92, 85, -8, 35, 0, 0, 4.6],
 ];
 
+// Opposite edges of each cross-section (x1, y1, x2, y2) and half-depth, in mm from the centre of the film.
+const HEMIPELVIS = [
+  [77, -119, 77, -119, 0], [64, -116, 95, -116, 5], [55, -110, 109, -110, 8], [47, -100, 119, -100, 9],
+  [41, -89, 123, -89, 9], [40, -80, 125, -80, 8], [42, -69, 124, -69, 8], [42, -61, 125, -61, 9],
+  [39, -50, 118, -50, 10], [37.5, -41, 110, -40, 12], [44, -34, 103, -30, 14], [49, -31, 102, -22, 15],
+  [53, -29, 101, -14, 15], [54, -27, 102, -8, 15], [55, -23, 91, -11, 16], [56, -17, 79, -12, 16],
+  [54, -8, 68, -8, 17], [51, 5, 62, 1, 16], [44, 16, 59, 15, 14], [32, 24, 54, 25, 13],
+  [22, 27, 42, 32, 12], [12, 29, 29, 36, 11], [5, 29, 19, 40, 12], [2, 31, 17, 44, 12],
+  [2, 42, 19, 49, 12], [4, 50, 23, 54, 11], [15, 58, 29, 60, 9], [25, 66, 36, 64, 9],
+  [37, 75, 42, 64, 11], [50, 79, 47, 59, 14], [61, 73, 49, 52, 16], [66, 61, 49, 44, 17],
+  [65, 46, 46, 37, 16], [64, 32, 43, 33, 14], [63, 22, 47, 29, 13], [61, 13, 52, 23, 10],
+  [58, 6, 54, 15, 6], [56, 6, 56, 6, 0],
+];
+const FEMUR = [
+  [65, -1, 65, -1, 0], [61, 8, 74, -8, 10], [62, 19, 87, -10, 18], [66, 26, 97, -5, 22],
+  [75, 32, 104, 3, 21], [84, 34, 109, 13, 19], [91, 33, 114, 16, 16], [97, 36, 120, 14, 14],
+  [101, 42, 126, 11, 14], [102, 49, 133, 12, 15], [101, 53, 138, 20, 17], [98, 59, 139, 32, 18],
+  [97, 64, 137, 44, 17], [101, 69, 134, 54, 16], [103, 78, 131, 67, 15], [101, 95, 129, 91, 14],
+  [96, 157, 122, 155, 14], [89, 223, 115, 221, 13], [87, 240, 113, 240, 13], [98, 258, 98, 258, 0],
+];
+const LUMBAR_TOP = -207, LUMBAR_STEP = 28, SACRAL_BASE = -80;
+
 // Adding exit depth and subtracting entry depth integrates all crossings of a ray through a closed surface.
 function expose(field, size, a, b, c, weight) {
   const bx = b.x - a.x, by = b.y - a.y, cx = c.x - a.x, cy = c.y - a.y;
@@ -45,8 +67,8 @@ function section(points, i, t) {
   });
 }
 
-// Each section gives the centre and the two radii in mm. Zero radii close both ends.
-function bone(field, size, scale, points, density) {
+// A section has a centre, two radii and an optional rise across its half-width. Zero radii close both ends.
+function bone(field, size, scale, points, density, aligned = false) {
   const path = [];
   for (let i = 0; i < points.length - 1; i++) {
     for (let j = 0; j < STEPS; j++) path.push(section(points, i, j / STEPS));
@@ -58,14 +80,16 @@ function bone(field, size, scale, points, density) {
   for (const r of [1, CORE]) {
     const weight = r === 1 ? density : -density * MARROW;
     for (let i = 0; i < path.length; i++) {
-      const [x, y, z, height, depth] = path[i];
+      const [x, y, z, height, depth, rise] = path[i];
       axis.fromArray(path[Math.min(i + 1, path.length - 1)]).sub(wide.fromArray(path[Math.max(i - 1, 0)])).normalize();
-      narrow.set(-axis.z, 0, axis.x).normalize();
-      wide.crossVectors(narrow, axis);
+      if (aligned) narrow.set(0, 0, 1);
+      else narrow.set(-axis.z, 0, axis.x).normalize();
+      if (rise === undefined) wide.crossVectors(narrow, axis).multiplyScalar(height);
+      else wide.set(-height, -rise, 0);
       for (let j = 0; j < SIDES; j++) {
         const angle = j * 2 * Math.PI / SIDES;
         const v = next[j].set(x, y, z);
-        v.addScaledVector(wide, r * height * Math.cos(angle)).addScaledVector(narrow, r * depth * Math.sin(angle));
+        v.addScaledVector(wide, r * Math.cos(angle)).addScaledVector(narrow, r * depth * Math.sin(angle));
         v.x = size / 2 - 0.5 + scale * v.x;
         v.y = size / 2 - 0.5 + scale * v.y;
       }
@@ -100,8 +124,70 @@ function rib([y, x, arch, drop, end, low, h], side) {
   ]);
 }
 
-export function projectBones(ctx, span) {
+function pelvis(field, size, scale) {
+  function add(points, density, side = 1) {
+    const path = points.map(([x, y, width, depth, rise]) => {
+      const p = [x * side + Math.sin(y * 0.034), y + side * x * 0.018, 0, width, depth];
+      if (rise !== undefined) p.push(side * rise);
+      return p;
+    });
+    bone(field, size, scale, path, density, true);
+  }
+  // The section angle follows the two contours as the bone turns around a joint.
+  function loft(rows, density, side) {
+    const path = rows.map(([x1, y1, x2, y2, depth]) =>
+      [(x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) / 2, depth, (y2 - y1) / 2]);
+    add(path, density, side);
+  }
+
+  for (let y = LUMBAR_TOP; y < SACRAL_BASE; y += LUMBAR_STEP) {
+    for (const s of [-1, 1]) {
+      add([[4, y, 0, 0], [13, y, 6, 7], [26, y - 2, 3, 4], [38, y - 5, 0, 0]], 0.86, s);
+    }
+    add([[-23, y, 0, 0], [-19, y, 11, 10], [0, y + 1, 10, 15], [19, y, 11, 10], [23, y, 0, 0]], 0.72);
+    add([[0, y - 9, 0, 0], [0, y - 4, 4, 4], [0, y + 8, 5, 6], [0, y + 14, 0, 0]], 0.87);
+  }
+  add([[0, -84, 0, 0], [0, -81, 34, 11], [0, -76, 39, 15], [0, -70, 41, 16],
+       [0, -60, 42, 16], [0, -48, 37, 13], [0, -40, 36, 12], [0, -34, 29, 10],
+       [0, -23, 21, 9], [0, -12, 15, 7], [0, -4, 8, 4], [0, 0, 0, 0]], 0.54);
+  add([[0, -83, 0, 0], [0, -77, 21, 9], [0, -69, 20, 8], [0, -60, 13, 5], [0, -44, 0, 0]], 0.48);
+  add([[0, -9, 0, 0], [0, -4, 6, 4], [0, 4, 4, 3], [1, 12, 2, 2], [1, 15, 0, 0]], 0.84);
+
+  for (const s of [-1, 1]) {
+    const pair = (points, density) => add(points, density, s);
+    // Arcuate ridges above the four pairs of sacral openings.
+    for (let j = 0; j < 4; j++) {
+      const y = -62 + j * 13, x = 21 - j * 3;
+      pair([[3, y + 1, 0, 0], [x - 6, y - 3, 1.3, 5], [x + 2, y - 2, 1.3, 5], [x + 14, y + 6, 0, 0]], 0.71);
+      pair([[x - 5, y + 3, 0, 0], [x, y + 3, 4, 7 - j], [x + 5, y + 4, 0, 0]], -0.39);
+    }
+
+    loft(HEMIPELVIS, 0.75, s);
+    pair([[44, -92, 0, 0], [56, -110, 2, 4], [76, -118, 2, 5], [99, -114, 2, 5],
+          [119, -99, 2, 4], [124, -84, 1.5, 3], [123, -70, 0, 0]], 0.72);
+    pair([[43, -95, 0, 0], [43, -79, 2, 6], [47, -63, 3, 7], [41, -47, 2, 6], [41, -37, 0, 0]], 0.62);
+    pair([[60, -106, 0, 0], [54, -76, 7, 5], [61, -53, 12, 6], [74, -34, 10, 5], [82, -18, 0, 0]], 0.26);
+    pair([[35, -46, 0, 0], [52, -34, 2, 4], [61, -17, 2, 6], [59, 2, 1.5, 5], [47, 19, 0, 0]], 0.84);
+    // The roof follows the femoral head with a narrow joint space.
+    pair([[56, 12, 0, 0], [59, 0, 1.6, 6], [67, -10, 2, 8], [79, -15, 2, 10],
+          [90, -14, 2, 10], [98, -11, 1.7, 8], [103, -7, 0, 0]], 0.97);
+    pair([[89, -16, 0, 0], [98, -8, 2, 4], [98, 7, 2, 5], [84, 25, 1.5, 4], [66, 32, 0, 0]], 0.64);
+
+    loft(FEMUR, 0.82, s);
+    pair([[76, -4, 0, 0], [88, 14, 4, 4], [98, 34, 3, 6], [104, 53, 2, 7], [105, 76, 2, 7],
+          [101, 117, 1.6, 5], [96, 168, 0, 0]], 0.8);
+    pair([[130, 24, 0, 0], [124, 35, 5, 4], [112, 46, 4, 5], [102, 60, 0, 0]], 0.57);
+  }
+}
+
+export function projectBones(ctx, span, rear = false) {
   const size = ctx.canvas.width, field = new Float32Array(size * size);
+  if (rear) pelvis(field, size, size / span);
+  else thorax(field, size, span);
+  exposeFilm(ctx, size, field);
+}
+
+function thorax(field, size, span) {
   for (const side of [-1, 1]) {
     function add(points, density) {
       for (const point of points) {
@@ -141,6 +227,9 @@ export function projectBones(ctx, span) {
       [shift, y + h * 0.73, -83, 4.7, 3.5], [shift, y + 1, -75, 0, 0],
     ], 0.73);
   }
+}
+
+function exposeFilm(ctx, size, field) {
   const image = document.createElement("canvas");
   image.width = image.height = size;
   const layer = image.getContext("2d"), pixels = layer.createImageData(size, size);

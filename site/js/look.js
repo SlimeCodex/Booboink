@@ -94,7 +94,8 @@ float binding = 1.0 - smoothstep(0.005, 0.013, edge);
 float shade = 1.0 - 0.48 * binding * smoothstep(edge, edge + 0.006, low);
 diffuseColor.rgb *= (0.59 + 0.65 * stroke + 0.17 * nap + 0.17 * grain) * shade;
 diffuseColor.rgb += vec3(0.33, 0.007, 0.025) * pow(grazing, 1.85) * (1.0 + 0.27 * nap + 0.29 * grain);
-clothHeight += 0.000018 * grain;
+clothHeight += 0.000018 * grain;`;
+const CUP_RISE = `
 vec2 offset = uv / ${VELVET_SPREAD};
 clothHeight += ${VELVET_RISE} * exp(-dot(offset, offset));
 `;
@@ -187,7 +188,7 @@ export function materialFor(mesh) {
     const skin = base(LOOK.skin, { vertexColors: Boolean(attributes.color) && !plain });
     return finished(skin, plain ? null : { color: SKIN_COLOR, roughness: SKIN_ROUGHNESS, normal: SKIN_PORES });
   }
-  const cloth = CHRISTMAS ? CUP_COLOR + VELVET : CUP_COLOR;
+  const cloth = CHRISTMAS ? CUP_COLOR + VELVET + (mesh.name === "bottoms" ? "" : CUP_RISE) : CUP_COLOR;
   const detail = { color: cup ? cloth : CORD_COLOR, normal: CLOTH_BUMP, trim: cup, lift };
   // A cup is one face with a rim, not a closed shape: it has to cast its shadow from both sides.
   const outfit = CHRISTMAS ? LOOK.velvet : LOOK.fabric;

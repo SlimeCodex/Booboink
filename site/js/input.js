@@ -1,10 +1,11 @@
 // What moves the springs: the motion sensor (shake and tilt) and fingers dragging.
 import * as THREE from "three";
 import { drive, nudge, springs } from "./physics.js";
-import { camera, metresPerPixel } from "./stage.js";
+import { camera, metresPerPixel, view } from "./stage.js";
 
 const SHAKE_GAIN = 1.5, TILT_GAIN = 0.35, GRAVITY_BLEND = 0.04, GRAVITY = 9.81;
-const DRAG_GAIN = 6.0, GRAB_RADIUS = 0.085, DRAG_MEMORY_MS = 1000;
+const DRAG_GAIN = 6.0, DRAG_MEMORY_MS = 1000;
+let reachMetres = 0.085, gripTop = Infinity;
 // Android reports the reaction to gravity (+9.81 on the axis pointing up); iOS reports the opposite sign.
 const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
 
@@ -47,6 +48,13 @@ addEventListener("click", (e) => {
 const held = new Map();
 let draggedAt = -Infinity, sweep;
 
+export function resetGrip(rear) {
+  held.clear();
+  draggedAt = -Infinity;
+  reachMetres = rear ? 0.109 : 0.085;
+  gripTop = rear ? 0.045 : Infinity;
+}
+
 export function onDrag(fn) {
   sweep = fn;
 }
@@ -57,7 +65,8 @@ export function dragging() {
 }
 
 function springAt(x, y) {
-  let best = null, reach = GRAB_RADIUS / metresPerPixel;
+  if ((innerHeight / 2 - y) * metresPerPixel + view.centre.y >= gripTop) return null;
+  let best = null, reach = reachMetres / metresPerPixel;
   for (const s of springs) {
     s.bone.getWorldPosition(point).project(camera);
     const d = Math.hypot((point.x * 0.5 + 0.5) * innerWidth - x, (0.5 - point.y * 0.5) * innerHeight - y);

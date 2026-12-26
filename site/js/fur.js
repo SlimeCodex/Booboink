@@ -3,6 +3,7 @@ import * as THREE from "three";
 const WIDTH = 0.020, RISE = 0.0048, INSET = 0.002, REPEAT = 0.102, SEGMENTS = 8;
 const TOP = 0.018, END = 0.38, LIFT = 0.0075;
 const SIZE = 1024, HEIGHT = 192, TUFTS = 790, HAIRS = 21;
+const WAIST_SLOPE = 0.65, WAIST_TAPER = 0.015;
 
 // Neighbouring fibres share a curl. Wrap entire tufts so the nap crosses the texture seam.
 function fleece() {
@@ -47,12 +48,20 @@ function fleece() {
 function edgeRows({ color, position, uv }, side) {
   const rows = new Map();
   for (let i = 0; i < position.count; i++) {
+    if (!side) {
+      if (color.getY(i) !== 0) continue;
+      const u = uv.getX(i);
+      if (!rows.has(u)) rows.set(u, []);
+      rows.get(u).push(i);
+      continue;
+    }
     if (color.getX(i) > 0 || color.getY(i) === 0 || side * uv.getX(i) <= 0) continue;
     const y = uv.getY(i), prev = rows.get(y);
     if (!prev || side * uv.getX(i) > side * uv.getX(prev[0])) rows.set(y, [i]);
     else if (uv.getX(i) === uv.getX(prev[0])) prev.push(i);
   }
-  return [...rows.values()].sort((a, b) => uv.getY(a[0]) - uv.getY(b[0])).map(pair => {
+  const along = i => side ? uv.getY(i) : uv.getX(i);
+  return [...rows.values()].sort((a, b) => along(a[0]) - along(b[0])).map(pair => {
     const [i, j] = pair.sort((a, b) => position.getZ(b) - position.getZ(a));
     const p = new THREE.Vector3().fromBufferAttribute(position, i);
     const n = p.clone().sub(new THREE.Vector3().fromBufferAttribute(position, j)).normalize();
@@ -63,21 +72,22 @@ function edgeRows({ color, position, uv }, side) {
 function trim(cup, material) {
   const attr = cup.geometry.attributes;
   const vertices = [], normals = [], uvs = [], indices = [], joints = [], weights = [];
-  const hand = Math.sign(attr.position.getX(0));
-  for (const side of [-1, 1]) {
+  const waist = cup.name === "bottoms", hand = waist ? 1 : Math.sign(attr.position.getX(0));
+  for (const side of waist ? [0] : [-1, 1]) {
     const path = edgeRows(attr, side);
     let length = 0;
     for (let i = 0; i < path.length; i++) {
       const { id, p, n } = path[i], a = path[Math.max(0, i - 1)].p, b = path[Math.min(path.length - 1, i + 1)].p;
       length += p.distanceTo(a);
       const across = new THREE.Vector2(b.y - a.y, a.x - b.x).normalize();
-      const slope = THREE.MathUtils.clamp(-across.dot(n) / Math.max(0.1, n.z), -2, 2);
-      const top = 1 - THREE.MathUtils.smoothstep(length, 0, TOP);
-      const end = 1 - THREE.MathUtils.smoothstep(attr.color.getY(id), 0, END);
+      const slope = waist ? WAIST_SLOPE : THREE.MathUtils.clamp(-across.dot(n) / Math.max(0.1, n.z), -2, 2);
+      const top = waist ? 0 : 1 - THREE.MathUtils.smoothstep(length, 0, TOP);
+      const end = waist ? 1 - THREE.MathUtils.smoothstep(Math.min(length, p.distanceTo(path.at(-1).p)), 0, WAIST_TAPER)
+                        : 1 - THREE.MathUtils.smoothstep(attr.color.getY(id), 0, END);
       const taper = 1 - 0.55 * end;
       for (let j = 0; j <= SEGMENTS; j++) {
         const t = j / SEGMENTS, s = 2 * t - 1;
-        const shift = taper * (INSET * (1 + 0.6 * top) * side * hand + WIDTH * s / 2);
+        const shift = taper * (INSET * (1 + 0.6 * top) * (side || 1) * hand + WIDTH * s / 2);
         const rise = taper * RISE * (1 - s * s) + Math.max(0, slope * shift) + 0.004 * end;
         const y = p.y + across.y * shift * (1 - 0.9 * top) + top * (0.0025 - 0.008 * s * s);
         const k = vertices.length / 3;
@@ -120,5 +130,6 @@ export function fur(model) {
       vec4 nearer = projectionMatrix * (mvPosition + vec4(0.0, 0.0, ${LIFT}, 0.0));
       gl_Position.z = nearer.z / nearer.w * gl_Position.w;`);
   };
-  return ["cup_left", "cup_right"].map(name => trim(model.getObjectByName(name), material));
+  const pieces = model.getObjectByName("bottoms") ? ["bottoms"] : ["cup_left", "cup_right"];
+  return pieces.map(name => trim(model.getObjectByName(name), material));
 }

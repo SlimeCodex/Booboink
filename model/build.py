@@ -1,4 +1,4 @@
-"""Build the Booboink bust in headless Blender: meshes, jiggle rig, site/booboink.glb for the web page, .blend and stills.
+"""Build both figures in headless Blender: meshes, jiggle rigs, the .glb files in site/, .blend files and stills.
 
 & "C:\\Program Files\\Blender Foundation\\Blender 5.1\\blender.exe" -b --factory-startup -P model/build.py -- [--voxel 0.0025] [--no-render]
 """
@@ -14,18 +14,19 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 
-from booboink import bikini, body, look, rig  # noqa: E402
+from booboink import bikini, body, booty, look, rig  # noqa: E402
 
 OUT, WEB = ROOT / "out", ROOT / "site"
 CORD_BEVEL_RESOLUTION = 3
 # The skin is thinned by edge collapse where neither its shape nor its baked shade changes: the share of the faces
 # that stays, and how deep a fully shaded point is pressed in (metres) for the collapse to see shade as shape.
 BODY_KEEP, SHADE_RELIEF = 0.3, 0.03
+MM = 0.001
 
 
 def arguments():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    ap = argparse.ArgumentParser(description="build the bust")
+    ap = argparse.ArgumentParser(description="build both figures")
     ap.add_argument("--voxel", type=float, default=body.VOXEL)
     ap.add_argument("--samples", type=int, default=look.SAMPLES)
     ap.add_argument("--no-render", action="store_true")
@@ -54,6 +55,14 @@ def set_uv(me, uv):
     loops = np.empty(len(me.loops), dtype=np.int32)
     me.loops.foreach_get("vertex_index", loops)
     me.uv_layers.new(name="weave").data.foreach_set("uv", uv[loops].ravel().tolist())
+
+
+def set_chart(me, chart):
+    """Simulation coordinates for js/cloth.js in a second UV layer; the GLB carries it as TEXCOORD_1."""
+    loops = np.empty(len(me.loops), dtype=np.int32)
+    me.loops.foreach_get("vertex_index", loops)
+    me.uv_layers.new(name="cloth", do_init=False).data.foreach_set("uv", chart[loops].astype(np.float32).ravel())
+    me.uv_layers.active_index = 0
 
 
 def skin_shade(verts, normals, contacts):
@@ -118,7 +127,7 @@ def string_object(name, paths, radii, material):
     return ob
 
 
-def assemble(voxel):
+def assemble_bust(voxel):
     """Body, cups and strings in the scene, bound to the rig."""
     cloth = look.fabric()
     left, left_corners, left_rim = cup_object("cup_left", 1, cloth)
@@ -139,6 +148,35 @@ def assemble(voxel):
     rig.bind(band_cords, armature, bands)
 
 
+def assemble_booty():
+    """Skin, bottoms and cords of the rear figure in the scene, bound to its own rig."""
+    armature = booty.skeleton()
+    cloth = look.fabric()
+    paths, radii, tails = booty.ties()
+    verts, faces, shade, shares = booty.skin([p for i, p in enumerate(paths) if i not in tails])
+    skin = mesh_object("body", verts * MM, faces, look.skin())
+    set_color(skin.data, "occlusion", np.repeat(shade[:, None], 3, axis=1))
+    booty.bind(skin, armature, shares)
+
+    verts, faces, weave, trim, chart, shares = booty.bottoms()
+    panel = mesh_object("bottoms", verts * MM, faces, cloth)
+    set_color(panel.data, "trim", trim)
+    set_uv(panel.data, weave)
+    set_chart(panel.data, chart)
+    solid = panel.modifiers.new("hem", "SOLIDIFY")
+    solid.thickness, solid.offset, solid.use_rim_only = booty.PANEL_THICKNESS, -1.0, True
+    booty.bind(panel, armature, shares)
+
+    cords = string_object("bands", [path * MM for path in paths], radii, cloth)
+    centres, chart = booty.rings(paths, tails)
+    around = np.array([v.co for v in cords.data.vertices]).reshape(len(centres), -1, 3)
+    if not np.allclose(around.mean(axis=1), centres * MM, atol=1e-6):
+        raise ValueError("Blender changed the order of the cord rings")
+    ring = np.repeat(np.arange(len(centres)), around.shape[1])
+    set_chart(cords.data, chart[ring])
+    booty.bind(cords, armature, booty.weights(centres)[ring])
+
+
 def export(path):
     bpy.ops.export_scene.gltf(filepath=str(path), export_format="GLB", export_apply=True,
                               export_skins=True, export_animations=False, export_cameras=False, export_lights=False,
@@ -150,13 +188,18 @@ def main():
     args = arguments()
     OUT.mkdir(exist_ok=True)
     WEB.mkdir(exist_ok=True)
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    assemble(args.voxel)
-    export(WEB / "booboink.glb")
-    bpy.ops.wm.save_as_mainfile(filepath=str(OUT / "booboink.blend"))
-    if not args.no_render:
-        for path in look.stills(OUT, args.samples):
-            print("render", path)
+    figures = (("booboink", OUT, lambda: assemble_bust(args.voxel), {}),
+               ("booty", OUT / "booty", assemble_booty,
+                {"target": booty.STILL_TARGET, "lens": booty.STILL_LENS_MM}))
+    for name, folder, assemble, framing in figures:
+        folder.mkdir(exist_ok=True)
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        assemble()
+        export(WEB / f"{name}.glb")
+        bpy.ops.wm.save_as_mainfile(filepath=str(OUT / f"{name}.blend"))
+        if not args.no_render:
+            for path in look.stills(folder, args.samples, **framing):
+                print("render", path)
 
 
 if __name__ == "__main__":

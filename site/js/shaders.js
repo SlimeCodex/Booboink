@@ -1,6 +1,5 @@
 import { finishes } from "./finishes.js";
 import { FADE } from "./look.js";
-import { SPAN } from "./imaging.js";
 import { FADE_W } from "./stage.js";
 import { areaChange } from "./strain.js";
 
@@ -45,7 +44,7 @@ uniform float uTime, uFlash, uHeatScale, uMotion;
 uniform vec2 uSpeed;
 uniform vec4 uFade;
 uniform sampler2D uHeat, uMap, uNoise;
-const float mapScale = ${1000 / SPAN};
+uniform float mapScale;
 
 float sensorNoise() {
   return texture2D(uNoise, gl_FragCoord.xy / 256.0).r - 0.5;

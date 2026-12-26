@@ -2,7 +2,8 @@
 
 An experiment in jiggle physics for the browser. Shake or tilt your phone,
 drag with the mouse, or use two fingers to move the two sides independently.
-The fictional adult model wears a bikini.
+The fictional adult model wears a bikini. **Turn around** switches between
+the front and the rear view, and `?booty` in the address opens on the rear.
 
 [Try Booboink](https://boobo.ink) | [Follow on X](https://x.com/slimecodex)
 
@@ -46,6 +47,8 @@ the phone and the center tie. Set `CHRISTMAS` to `false` in
   switches shaders on the same rig.
 - [Bell physics](site/js/christmas.js) detects clapper strikes. [Sound](site/js/sound.js)
   generates both effects in the browser with Web Audio.
+- [Cloth](site/js/cloth.js) slides the rear panel over the skin and swings the
+  loose cords.
 - [Model scripts](model/booboink/) generate the shape, fabric and rig in Blender.
 
 ## Rebuild the model
@@ -56,8 +59,8 @@ With Blender 5.1 on your path, run this from the project root.
 blender -b --factory-startup -P model/build.py -- --no-render
 ```
 
-This replaces `site/booboink.glb` and saves `out/booboink.blend`. Omit
-`--no-render` to also render stills in `out/`.
+This replaces `site/booboink.glb` and `site/booty.glb` and saves a `.blend` file
+of each in `out/`. Omit `--no-render` to also render stills in `out/`.
 
 ## Disclaimer
 

@@ -1,4 +1,4 @@
-"""Materials, studio lights, cameras and Cycles stills for the bust."""
+"""Materials, studio lights, cameras and Cycles stills for both figures."""
 import bpy
 from mathutils import Vector
 
@@ -96,20 +96,20 @@ def fabric():
     return m
 
 
-def _aim(ob):
-    ob.rotation_euler = (Vector(TARGET) - ob.location).to_track_quat("-Z", "Y").to_euler()
+def _aim(ob, target):
+    ob.rotation_euler = (Vector(target) - ob.location).to_track_quat("-Z", "Y").to_euler()
 
 
-def _area(scene, name, loc, size, power, color):
+def _area(scene, target, name, loc, size, power, color):
     light = bpy.data.lights.new(name, "AREA")
     light.size, light.energy, light.color = size, power, color
     ob = bpy.data.objects.new(name, light)
     ob.location = loc
-    _aim(ob)
+    _aim(ob, target)
     scene.collection.objects.link(ob)
 
 
-def studio(scene, samples):
+def studio(scene, samples, target):
     """Cycles on the GPU when there is one, a dark backdrop and three soft lights."""
     scene.render.engine = "CYCLES"
     try:
@@ -131,20 +131,20 @@ def studio(scene, samples):
     world.node_tree.nodes["Background"].inputs["Color"].default_value = (*BACKDROP, 1.0)
     scene.world = world
     for light in LIGHTS:
-        _area(scene, *light)
+        _area(scene, target, *light)
 
 
-def stills(out_dir, samples=SAMPLES):
+def stills(out_dir, samples=SAMPLES, target=TARGET, lens=LENS_MM):
     """Render every shot in SHOTS and return the paths."""
     scene = bpy.context.scene
-    studio(scene, samples)
+    studio(scene, samples, target)
     paths = []
     for name, loc in SHOTS.items():
         cam = bpy.data.cameras.new(name)
-        cam.lens, cam.clip_start, cam.clip_end = LENS_MM, 0.05, 20.0
+        cam.lens, cam.clip_start, cam.clip_end = lens, 0.05, 20.0
         ob = bpy.data.objects.new(name, cam)
         ob.location = loc
-        _aim(ob)
+        _aim(ob, target)
         scene.collection.objects.link(ob)
         scene.camera = ob
         scene.render.filepath = str(out_dir / f"{name}.png")

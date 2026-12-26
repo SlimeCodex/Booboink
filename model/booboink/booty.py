@@ -30,6 +30,8 @@ FOLD_HEIGHT, FOLD_WIDTH = -97, 15
 FOLD_START, FOLD_END = 46, 138
 LEG_START = -116
 THIGH_SLOPE, THIGH_BLEND = 0.25, 27
+# baked shade under the cheeks, close to the fold of the bust: the crease, and the thigh below it (mm from the crease)
+CREASE_SHADE, UNDER_SHADE, UNDER_FADE = 0.48, 0.21, (34, 14)
 ENDS = -228, 228
 HIP_ANGLE = np.pi + 0.32
 SKIN_GRID, CLOTH_GRID = (84, 144), (82, 52)
@@ -123,7 +125,6 @@ def surface(theta, z, cloth):
         height += 17 * smooth(-92, -127, z) * bell(x / 36)
     top = high - z
     panel = smooth(PANEL_ANGLE + 0.045, PANEL_ANGLE - 0.02, theta)
-    # Only the fixed waistband can leave a permanent contact shadow.
     tension = 1.25 * bell(top / 7) * panel
     depth -= tension * outer_curve
     x -= tension * smooth(0.44, 1, f)
@@ -138,11 +139,12 @@ def surface(theta, z, cloth):
         blend = 4 + 9 * smooth(-36, -84, z) * smooth(38, 10, x)
         lift = np.maximum(0, clearance) + np.maximum(0, blend - np.abs(clearance))**2 / (4 * blend)
         depth += lift * smooth(1.0, 0.63, inner)
-    shade = 1 - 0.36 * fold * bell((seat_z - FOLD_HEIGHT + 12) / 10)
+    below = FOLD_HEIGHT - 12 - seat_z
+    shade = 1 - CREASE_SHADE * fold * bell(below / 10)
+    shade *= 1 - UNDER_SHADE * fold * smooth(-4, 6, below) * smooth(*UNDER_FADE, below)
     shade *= 1 - 0.30 * bell((z + 118) / 38) * bell(x / 36)
     shade *= 1 - 0.83 * smooth(53, -32, z) * np.exp(-(x + gap) / 13)
     shade *= 1 - 0.89 * smooth(-80, -104, z) * bell(x / 7)
-    shade *= 1 - panel * 0.34 * np.exp(-np.abs(top) / 3)
     return np.stack((x, -depth, height), axis=-1), shade
 
 
@@ -282,7 +284,7 @@ def quads(grid):
 
 
 def skin(contacts):
-    """The skin, shaded where the cords touch it: vertices, quads, baked shade and bone weights."""
+    """The skin, shaded where the bikini touches it: vertices, quads, baked shade and bone weights."""
     cols, rows = SKIN_GRID
     t = np.linspace(-1, 1, 2 * cols + 1)
     t[cols] = 0
@@ -292,19 +294,17 @@ def skin(contacts):
     p, shade = surface(theta, z, False)
     p[..., 0] = np.copysign(p[..., 0], t)
     shares = weights(p.reshape(-1, 3))
-    near = (np.abs(p[..., 0]) > 90) & (z > -10) & (z < 130)
-    gap = nearest(p[near], np.vstack(contacts))[1]
-    shade[near] *= 1 - 0.5 * smooth(6, 1.5, gap)
+    shade = shade.ravel() * bikini.contact_shade(p.reshape(-1, 3) / 1000, [path / 1000 for path in contacts])
     # The two halves share their midline above the legs and part below it.
     grid = np.arange(v.size).reshape(v.shape)
     joined = z[:, cols] >= LEG_START
     grid[joined, cols + 1] = grid[joined, cols]
     faces = np.delete(quads(grid), cols, axis=1)
-    return p.reshape(-1, 3), faces.reshape(-1, 4), shade.ravel(), shares
+    return p.reshape(-1, 3), faces.reshape(-1, 4), shade, shares
 
 
 def bottoms():
-    """The panel: vertices, quads, weave, trim distances, simulation chart and the bone weights of the skin under it."""
+    """The panel: vertices, quads, weave, trim distances, simulation chart, bone weights and the two hems."""
     cols, rows = CLOTH_GRID
     t = np.linspace(-1, 1, 2 * cols + 1)
     t[cols] = 0
@@ -323,7 +323,7 @@ def bottoms():
     chart = np.stack((np.sign(t) * (1 - np.cos(theta)) / (4 * PANEL) + 0.5, 1 - v), axis=2)
     faces = quads(np.arange(v.size).reshape(v.shape))
     return (p.reshape(-1, 3), faces.reshape(-1, 4), weave.reshape(-1, 2), trim.reshape(-1, 3), chart.reshape(-1, 2),
-            shares)
+            shares, [p[0], p[-1]])
 
 
 def rings(paths, tails):

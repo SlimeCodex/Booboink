@@ -13,7 +13,7 @@ import { playBoink, ringBell } from "./sound.js";
 
 const MAX_FRAME_S = 0.05, HAPTIC_MS = 12;
 // Cloudflare keeps a copy per address. ?v= is the start of the file's sha256: model/build.py prints it after a build.
-const FRONT = "booboink.glb?v=cb36a499", REAR = "booty.glb?v=3f4ad9c5";
+const FRONT = "booboink.glb?v=b0fe1353", REAR = "booty.glb?v=331bdae2";
 const turn = document.getElementById("turn"), models = new Map();
 let modes, active, rear;
 

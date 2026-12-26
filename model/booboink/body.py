@@ -3,11 +3,12 @@ import math
 
 import numpy as np
 
-VOXEL = 0.0025
-BOUNDS = ((-0.18, 0.18), (-0.20, 0.035), (-0.15, 0.18))
+SKIN_STEP = 0.004
+# Nominal lengths across half the chest and along the torso, in metres.
+GRID_SPAN = (0.24, 0.36)
+BEND_RADIUS = 0.014
+RAY_LIMIT, RAY_STEPS = 0.24, 22
 Z_TOP, Z_BOTTOM, Y_BACK = 0.165, -0.135, 0.02
-# a face counts as lying on a cut plane when all its corners are within this many voxels of it
-CUT_SLACK = 0.1
 
 # z, half width, half depth, y centre of each chest wall section
 CHEST = np.array([
@@ -127,7 +128,7 @@ def cut(x, y, z):
 
 
 def fields(x, y, z):
-    """Distance fields by name: chest (the wall alone) and full (wall and breasts), both cropped to the patch."""
+    """Cropped chest wall and full body, plus the uncut skin for sampling the mesh at its open edges."""
     x, y, z = (np.asarray(v, dtype=np.float64) for v in (x, y, z))
     depth, width, start, full_at = FURROW
     dent = depth * np.exp(-((x / width) ** 2)) * smoothstep(start, full_at, z)
@@ -141,7 +142,7 @@ def fields(x, y, z):
         across = across * (1.0 + (BLEND_LATERAL - 1.0) * smoothstep(*BLEND_FLANK, s * x))
         full = smin(full, breast(s * x, y, z), k * across)
     crop = cut(x, y, z)
-    return {"chest": np.maximum(chest, crop), "full": np.maximum(full, crop)}
+    return {"chest": np.maximum(chest, crop), "full": np.maximum(full, crop), "skin": full}
 
 
 def sdf(p, key="full"):
@@ -193,32 +194,59 @@ def occlusion(p, n):
     return 1.0 - OCCLUSION_STRENGTH * occ
 
 
-def project(p):
-    """Points (N, 3) moved onto the surface."""
-    p = np.array(p, dtype=np.float64)
+def radial_section(angle, z, slope=0):
+    """Intersect rays from the back plane with the skin, before cropping."""
+    x, y = np.sin(angle), -np.cos(angle)
+    lo, hi = 0.0, RAY_LIMIT
+    for _ in range(RAY_STEPS):
+        r = (lo + hi) / 2
+        inside = fields(r * x, Y_BACK + r * y, z + r * slope)["skin"] < 0
+        lo, hi = np.where(inside, r, lo), np.where(inside, hi, r)
+    return (lo + hi) / 2
+
+
+def resample(lines, steps):
+    """Space each row by arc length, counting changes in normal so the grid follows tight folds."""
+    normals = grad(lines.reshape(-1, 3), "skin").reshape(lines.shape)
+    delta = np.diff(lines, axis=1)
+    bend = BEND_RADIUS * np.diff(normals, axis=1)
+    lengths = np.sqrt(np.sum(delta**2 + bend**2, axis=2))
+    distance = np.cumsum(lengths, axis=1)
+    result = np.empty((len(lines), steps + 1, 3))
+    for row, (points, arc) in enumerate(zip(lines, distance)):
+        samples = np.linspace(0, arc[-1], steps + 1)
+        knots = np.r_[0, arc]
+        for axis in range(3):
+            result[row, :, axis] = np.interp(samples, knots, points[:, axis])
+    return result
+
+
+def mesh(step=SKIN_STEP):
+    """One welded grid of quads from the lower cut to the top and around both sides of the bust."""
+    if not 0 < step <= min(GRID_SPAN):
+        raise ValueError("Skin spacing must be positive and fit within the grid span")
+    cols, rows = (round(length / step) for length in GRID_SPAN)
+    angle = np.linspace(0, np.pi / 2, 2 * cols + 1)
+    ends = np.array([[Z_BOTTOM], [Z_TOP]])
+    low, high = np.arctan2(ends, radial_section(angle, ends))
+    slope = np.tan(np.linspace(low, high, 2 * rows + 1))
+    r = radial_section(angle, 0, slope)
+    half = np.stack([r * np.sin(angle), Y_BACK - r * np.cos(angle), r * slope], axis=2)
+    half = resample(half, cols)
+    half = resample(half.transpose(1, 0, 2), rows).transpose(1, 0, 2)
+
+    # Fit each side to the original field after interpolation, sharing the column at the midline.
+    p = np.concatenate([half[:, :0:-1] * [-1, 1, 1], half], axis=1).reshape(-1, 3)
+    grid = p.reshape(rows + 1, 2 * cols + 1, 3)
     for _ in range(PROJECT_ROUNDS):
-        p -= sdf(p)[:, None] * grad(p)
-    return p
-
-
-def mesh(voxel=VOXEL):
-    """Quad mesh of the skin: vertices (N, 3) and quads (M, 4). Open at the cut planes, which are never seen."""
-    import openvdb
-
-    axes = [np.arange(lo + voxel / 2, hi, voxel) for lo, hi in BOUNDS]
-    d = np.empty([len(a) for a in axes], dtype=np.float32)
-    for i0 in range(0, len(axes[2]), 32):
-        zs = axes[2][i0:i0 + 32]
-        d[:, :, i0:i0 + 32] = fields(axes[0][:, None, None], axes[1][None, :, None], zs[None, None, :])["full"]
-    band = 3.0 * voxel
-    grid = openvdb.FloatGrid(band)
-    grid.copyFromArray(np.ascontiguousarray(np.clip(d, -band, band)))
-    grid.transform = openvdb.createLinearTransform(voxel)
-    pts, quads = grid.convertToQuads(0.0)
-    pts = project(pts.astype(np.float64) + np.array([a[0] for a in axes]))
-    a, b, c = pts[quads[:, 0]], pts[quads[:, 1]], pts[quads[:, 2]]
-    if np.einsum("ij,ij->i", a, np.cross(b, c)).sum() < 0:
-        quads = quads[:, ::-1]
-    on_cut = cut(pts[:, 0], pts[:, 1], pts[:, 2]) > -CUT_SLACK * voxel
-    used, quads = np.unique(quads[~on_cut[quads].all(axis=1)], return_inverse=True)
-    return pts[used], np.ascontiguousarray(quads.reshape(-1, 4))
+        p -= sdf(p, "skin")[:, None] * grad(p, "skin")
+        grid[:, cols, 0] = 0
+        grid[:, [0, -1], 1] = Y_BACK
+        grid[[0, -1], :, 2] = ends
+    index = np.arange(len(p)).reshape(rows + 1, 2 * cols + 1)
+    faces = np.stack([index[:-1, :-1], index[:-1, 1:], index[1:, 1:], index[1:, :-1]], axis=2).reshape(-1, 4)
+    # Blender splits quads from corner 0 to 2. Give it the shorter diagonal.
+    a, b, c, d = p[faces.T]
+    flip = np.linalg.norm(a - c, axis=1) > np.linalg.norm(b - d, axis=1)
+    faces[flip] = np.roll(faces[flip], 1, axis=1)
+    return p, faces

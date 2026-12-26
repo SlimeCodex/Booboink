@@ -1,6 +1,6 @@
 """Build both figures in headless Blender: meshes, jiggle rigs, the .glb files in site/, .blend files and stills.
 
-& "C:\\Program Files\\Blender Foundation\\Blender 5.1\\blender.exe" -b --factory-startup -P model/build.py -- [--voxel 0.0025] [--no-render]
+& "C:\\Program Files\\Blender Foundation\\Blender 5.1\\blender.exe" -b --factory-startup -P model/build.py -- [--no-render]
 """
 import argparse
 import hashlib
@@ -19,16 +19,13 @@ from booboink import bikini, body, booty, look, rig  # noqa: E402
 
 OUT, WEB = ROOT / "out", ROOT / "site"
 CORD_BEVEL_RESOLUTION = 3
-# The skin is thinned by edge collapse where neither its shape nor its baked shade changes: the share of the faces
-# that stays, and how deep a fully shaded point is pressed in (metres) for the collapse to see shade as shape.
-BODY_KEEP, SHADE_RELIEF = 0.3, 0.03
 MM = 0.001
 
 
 def arguments():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     ap = argparse.ArgumentParser(description="build both figures")
-    ap.add_argument("--voxel", type=float, default=body.VOXEL)
+    ap.add_argument("--step", type=float, default=body.SKIN_STEP, help="grid spacing of the bust's skin, metres")
     ap.add_argument("--samples", type=int, default=look.SAMPLES)
     ap.add_argument("--no-render", action="store_true")
     return ap.parse_args(argv)
@@ -71,29 +68,6 @@ def skin_shade(verts, normals, contacts):
     return body.occlusion(verts, normals) * bikini.contact_shade(verts, contacts)
 
 
-def body_arrays(voxel, contacts):
-    """The skin, thinned out where it is smooth: vertices, triangles, unit normals and baked shade."""
-    verts, quads = body.mesh(voxel)
-    normals = body.grad(verts)
-    relief = SHADE_RELIEF * (1.0 - skin_shade(verts, normals, contacts))
-    me = bpy.data.meshes.new("dense")
-    me.from_pydata((verts - relief[:, None] * normals).tolist(), [], quads.tolist())
-    dense = bpy.data.objects.new("dense", me)
-    bpy.context.scene.collection.objects.link(dense)
-    dense.modifiers.new("thin", "DECIMATE").ratio = BODY_KEEP
-    light = bpy.data.meshes.new_from_object(dense.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-    bpy.data.objects.remove(dense)
-    bpy.data.meshes.remove(me)
-    light.calc_loop_triangles()
-    co, faces = np.empty(len(light.vertices) * 3), np.empty(len(light.loop_triangles) * 3, dtype=np.int32)
-    light.vertices.foreach_get("co", co)
-    light.loop_triangles.foreach_get("vertices", faces)
-    bpy.data.meshes.remove(light)
-    verts = body.project(co.reshape(-1, 3))
-    normals = body.grad(verts)
-    return verts, faces.reshape(-1, 3), normals, skin_shade(verts, normals, contacts)
-
-
 def cup_object(name, side, material):
     """One cup with its fabric coordinates and trim distances, and its corner points."""
     verts, quads, corners, weave, trim, rim = bikini.cup(side)
@@ -128,15 +102,17 @@ def string_object(name, paths, radii, material):
     return ob
 
 
-def assemble_bust(voxel):
+def assemble_bust(step):
     """Body, cups and strings in the scene, bound to the rig."""
     cloth = look.fabric()
     left, left_corners, left_rim = cup_object("cup_left", 1, cloth)
     right, right_corners, right_rim = cup_object("cup_right", -1, cloth)
     ties, bands = bikini.strings(left_corners, right_corners)
     t0 = time.time()
-    verts, faces, normals, shade = body_arrays(voxel, ties + bands + [left_rim, right_rim])
-    print(f"body {len(verts)} verts {len(faces)} triangles {time.time() - t0:.1f} s")
+    verts, faces = body.mesh(step)
+    normals = body.grad(verts, "skin")
+    shade = skin_shade(verts, normals, ties + bands + [left_rim, right_rim])
+    print(f"body {len(verts)} verts {len(faces)} quads {time.time() - t0:.1f} s")
     skin = mesh_object("body", verts, faces, look.skin(), normals)
     tie_cords = string_object("ties", ties, bikini.string_radii(ties, bikini.CENTRE_TIE), cloth)
     band_cords = string_object("bands", bands, bikini.string_radii(bands), cloth)
@@ -154,19 +130,20 @@ def assemble_booty():
     armature = booty.skeleton()
     cloth = look.fabric()
     paths, radii, tails = booty.ties()
-    verts, faces, shade, shares = booty.skin([p for i, p in enumerate(paths) if i not in tails])
-    skin = mesh_object("body", verts * MM, faces, look.skin())
+    verts, faces, weave, trim, chart, under, hems = booty.bottoms()
+    contacts = hems + [path for i, path in enumerate(paths) if i not in tails]
+    skin_verts, skin_faces, shade, shares = booty.skin(contacts)
+    skin = mesh_object("body", skin_verts * MM, skin_faces, look.skin())
     set_color(skin.data, "occlusion", np.repeat(shade[:, None], 3, axis=1))
     booty.bind(skin, armature, shares)
 
-    verts, faces, weave, trim, chart, shares = booty.bottoms()
     panel = mesh_object("bottoms", verts * MM, faces, cloth)
     set_color(panel.data, "trim", trim)
     set_uv(panel.data, weave)
     set_chart(panel.data, chart)
     solid = panel.modifiers.new("hem", "SOLIDIFY")
     solid.thickness, solid.offset, solid.use_rim_only = booty.PANEL_THICKNESS, -1.0, True
-    booty.bind(panel, armature, shares)
+    booty.bind(panel, armature, under)
 
     cords = string_object("bands", [path * MM for path in paths], radii, cloth)
     centres, chart = booty.rings(paths, tails)
@@ -190,7 +167,7 @@ def main():
     args = arguments()
     OUT.mkdir(exist_ok=True)
     WEB.mkdir(exist_ok=True)
-    figures = (("booboink", OUT, lambda: assemble_bust(args.voxel), {}),
+    figures = (("booboink", OUT, lambda: assemble_bust(args.step), {}),
                ("booty", OUT / "booty", assemble_booty,
                 {"target": booty.STILL_TARGET, "lens": booty.STILL_LENS_MM}))
     for name, folder, assemble, framing in figures:

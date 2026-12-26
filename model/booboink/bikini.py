@@ -27,9 +27,9 @@ CENTRE_TIE = 0
 STRING_POINTS = (24, 50, 40)
 # how far the top end of a neck tie sits below the crop and in front of the skin
 NECK_INSET = 0.004
-# Contact shade under the cords and binding fades between two distances in cord radii.
-CONTACT_SHADE = 0.45
-CONTACT_FADE = (2.6, 0.9)
+# Contact shade beside cords and hems fades between two distances in cord radii. Under two skin grid steps it shows teeth.
+CONTACT_SHADE = 0.38
+CONTACT_FADE = (4.8, 0.4)
 # the page reads these back: distance to the cup edge and to its bottom edge, stored as 0..1 over these ranges
 TRIM_RANGE = (0.02, 0.04)
 NECK_X = 0.058

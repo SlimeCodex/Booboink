@@ -1,4 +1,4 @@
-// The stage: renderer, lights, and a camera that frames the bust and zooms.
+// The stage: renderer, lights, and a camera that frames the figure and zooms.
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 

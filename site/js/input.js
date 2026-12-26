@@ -44,7 +44,7 @@ addEventListener("click", (e) => {
   }
 });
 
-// Each finger holds the breast it landed on, so two fingers move the two sides independently.
+// Each finger holds the side it landed on, so two fingers move the two sides independently.
 const held = new Map();
 let draggedAt = -Infinity, sweep;
 

@@ -6,6 +6,7 @@ import { camera, metresPerPixel, view } from "./stage.js";
 
 const SHAKE_GAIN = 1.5, TILT_GAIN = 0.35, GRAVITY_BLEND = 0.04;
 const DRAG_GAIN = 6.0, DRAG_MEMORY_MS = 1000;
+const SMACK_MOVE = 12, SMACK_MS = 300, SMACK_SPEED = 0.85, SMACK_INWARD = 0.65, SMACK_UP = 0.35;
 // The grip entry of the figure on show (figures.js).
 let grip = { reach: 0, top: Infinity };
 // Android reports the reaction to gravity (+9.81 on the axis pointing up); iOS reports the opposite sign.
@@ -85,9 +86,29 @@ function springAt(x, y) {
 
 addEventListener("pointerdown", (e) => {
   if (e.target.closest?.("button, a, dialog")) return;
-  held.set(e.pointerId, { spring: springAt(e.clientX, e.clientY), x: e.clientX, y: e.clientY });
+  held.set(e.pointerId, {
+    spring: springAt(e.clientX, e.clientY),
+    x: e.clientX,
+    y: e.clientY,
+    startX: e.clientX,
+    startY: e.clientY,
+    startTime: performance.now(),
+  });
 });
-for (const type of ["pointerup", "pointercancel"]) addEventListener(type, (e) => held.delete(e.pointerId));
+addEventListener("pointerup", (e) => {
+  const finger = held.get(e.pointerId);
+  held.delete(e.pointerId);
+  if (!finger?.spring) return;
+  const moved = Math.hypot(e.clientX - finger.startX, e.clientY - finger.startY);
+  if (moved > SMACK_MOVE || performance.now() - finger.startTime > SMACK_MS) return;
+  // A quick tap gives the side a crisp inward-and-upward smack.
+  draggedAt = performance.now();
+  const dir = finger.spring.centre.x >= 0 ? -1 : 1;
+  const jitter = 0.85 + Math.random() * 0.3;
+  const strength = SMACK_SPEED * jitter;
+  nudge(finger.spring, dir * strength * SMACK_INWARD, strength * SMACK_UP);
+});
+addEventListener("pointercancel", (e) => held.delete(e.pointerId));
 addEventListener("pointermove", (e) => {
   const finger = held.get(e.pointerId);
   if (!finger) return;

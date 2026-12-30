@@ -27,7 +27,8 @@ const MODE = Object.fromEntries(LOOKS.map(([name], i) => [name, i]));
 const word = (mode) => LOOKS[mode][0].toLowerCase();
 const HOT_SPEED = 0.45, WARM_RATE = 6, COOL_RATE = 1.2, FLASH_RATE = 5, SOFT_FLASH = 0.76;
 const MM_PER_M = 1000;
-const button = document.getElementById("look"), views = new WeakMap();\nlet skinSuit = false;
+const button = document.getElementById("look"), views = new WeakMap();
+let skinSuit = false;
 let view, parts, studioLights;
 const uniforms = {
   uFade: fade, uMode: { value: MODE.STUDIO }, uTime: { value: 0 },
@@ -61,7 +62,16 @@ export function enableLooks(model, figure) {
 }
 
 // Snow and trim need the original indexed meshes when this model returns.
-export function setSkinSuit(enabled) {\n  skinSuit = enabled;\n  if (!parts) return;\n  for (const part of parts) {\n    part.studio = materialFor(part.mesh, enabled);\n  }\n  if (uniforms.uMode.value === MODE.STUDIO) restoreStudio();\n}\n\nexport function restoreStudio() {
+export function setSkinSuit(enabled) {
+  skinSuit = enabled;
+  if (!parts) return;
+  for (const part of parts) {
+    part.studio = materialFor(part.mesh, enabled, part.original);
+  }
+  if (uniforms.uMode.value === MODE.STUDIO) restoreStudio();
+}
+
+export function restoreStudio() {
   for (const { mesh, geometry, studio } of parts) {
     mesh.geometry = geometry;
     mesh.material = studio;

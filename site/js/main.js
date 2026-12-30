@@ -55,7 +55,8 @@ async function show(next) {
       if (!OFF.has("snow")) startSnow(active, ornaments, figure.snow);
       if (!ornaments.parent) scene.add(ornaments);
     }
-    modes?.enableLooks(active, figure);\n    modes?.setSkinSuit(skinSuit);
+    modes?.enableLooks(active, figure);
+    modes?.setSkinSuit(skinSuit);
     document.getElementById("name").textContent = `${figure.name} Boink Simulator`;
     document.title = `Booboink: ${figure.name} Boink Simulator`;
     turn.querySelector("path").setAttribute("d", after(figure).icon);
@@ -68,7 +69,15 @@ async function show(next) {
   turn.disabled = !active;
 }
 
-const suit = document.getElementById("suit");\nsuit.addEventListener("click", () => {\n  skinSuit = !skinSuit;\n  suit.setAttribute("aria-pressed", String(skinSuit));\n  suit.textContent = skinSuit ? "Bikini" : "Skin-tone suit";\n  modes?.setSkinSuit(skinSuit);\n});\n\nturn.addEventListener("click", () => {
+const suit = document.getElementById("suit");
+suit.addEventListener("click", () => {
+  skinSuit = !skinSuit;
+  suit.setAttribute("aria-pressed", String(skinSuit));
+  suit.textContent = skinSuit ? "Bikini" : "Skin-tone suit";
+  modes?.setSkinSuit(skinSuit);
+});
+
+turn.addEventListener("click", () => {
   addButton("turn");
   show(after(figure)).then(arrive);
 });

@@ -180,10 +180,10 @@ export function surface(mesh) {
 }
 
 // Under ?off=shader every mesh gets its material with no detail code and no noise texture.
-export function materialFor(mesh) {
+export function materialFor(mesh, skinSuit = false) {
   const { fabric, cup, lift } = surface(mesh);
   const attributes = mesh.geometry.attributes, plain = OFF.has("shader");
-  if (!fabric) {
+  if (!fabric || skinSuit) {
     const skin = base(LOOK.skin, { vertexColors: Boolean(attributes.color) && !plain });
     return finished(skin, plain ? null : { color: SKIN_COLOR, roughness: SKIN_ROUGHNESS, normal: SKIN_PORES });
   }

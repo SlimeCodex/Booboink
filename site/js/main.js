@@ -19,7 +19,7 @@ const MAX_FRAME_S = 0.05, HAPTIC_MS = 12, LOADED_SHARE = 0.95;
 const ORDER = Object.values(FIGURES);
 const turn = document.getElementById("turn"), models = new Map();
 const after = (one) => ORDER[(ORDER.indexOf(one) + 1) % ORDER.length];
-let modes, active, figure;
+let modes, active, figure, skinSuit = false;
 
 async function load(next) {
   if (models.has(next)) return models.get(next);
@@ -56,6 +56,7 @@ async function show(next) {
       if (!ornaments.parent) scene.add(ornaments);
     }
     modes?.enableLooks(active, figure);
+    modes?.setSkinSuit(skinSuit);
     document.getElementById("name").textContent = `${figure.name} Boink Simulator`;
     document.title = `Booboink: ${figure.name} Boink Simulator`;
     turn.querySelector("path").setAttribute("d", after(figure).icon);
@@ -68,6 +69,14 @@ async function show(next) {
   turn.disabled = !active;
 }
 
+const suit = document.getElementById("suit");
+suit.addEventListener("click", () => {
+  skinSuit = !skinSuit;
+  suit.setAttribute("aria-pressed", String(skinSuit));
+  suit.textContent = skinSuit ? "Bikini" : "Skin-tone suit";
+  modes?.setSkinSuit(skinSuit);
+});
+
 turn.addEventListener("click", () => {
   addButton("turn");
   show(after(figure)).then(arrive);
@@ -77,7 +86,7 @@ const params = new URLSearchParams(location.search);
 show(ORDER.find((entry) => entry.query && params.has(entry.query)) ?? ORDER[0]);
 import("./modes.js").then((module) => {
   modes = module;
-  if (active) modes.enableLooks(active, figure);
+  if (active) { modes.enableLooks(active, figure); modes.setSkinSuit(skinSuit); }
 }).catch((error) => console.warn("Extra looks unavailable", error));
 
 onBoink((hard, speed) => {

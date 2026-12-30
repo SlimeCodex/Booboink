@@ -5,7 +5,7 @@ import { addButton } from "./totals.js";
 import { studioMap } from "./finishes.js";
 import { enableHeat, heat, heatScale, updateHeat } from "./heat.js";
 import { film, warmth } from "./imaging.js";
-import { noiseMap, surface } from "./look.js";
+import { materialFor, noiseMap, surface } from "./look.js";
 import { springs } from "./physics.js";
 import { fragmentShader, vertexShader } from "./shaders.js";
 import { fade, thermalCamera } from "./stage.js";
@@ -28,6 +28,7 @@ const word = (mode) => LOOKS[mode][0].toLowerCase();
 const HOT_SPEED = 0.45, WARM_RATE = 6, COOL_RATE = 1.2, FLASH_RATE = 5, SOFT_FLASH = 0.76;
 const MM_PER_M = 1000;
 const button = document.getElementById("look"), views = new WeakMap();
+let skinSuit = false;
 let view, parts, studioLights;
 const uniforms = {
   uFade: fade, uMode: { value: MODE.STUDIO }, uTime: { value: 0 },
@@ -49,7 +50,7 @@ export function enableLooks(model, figure) {
     const meshes = [];
     model.traverse((mesh) => {
       if (!mesh.isMesh) return;
-      meshes.push({ mesh, surface: surface(mesh), geometry: mesh.geometry, studio: mesh.material });
+      meshes.push({ mesh, surface: surface(mesh), geometry: mesh.geometry, original: mesh.material, studio: mesh.material });
     });
     views.set(model, { meshes, figure });
   }
@@ -61,6 +62,15 @@ export function enableLooks(model, figure) {
 }
 
 // Snow and trim need the original indexed meshes when this model returns.
+export function setSkinSuit(enabled) {
+  skinSuit = enabled;
+  if (!parts) return;
+  for (const part of parts) {
+    part.studio = materialFor(part.mesh, enabled, part.original);
+  }
+  if (uniforms.uMode.value === MODE.STUDIO) restoreStudio();
+}
+
 export function restoreStudio() {
   for (const { mesh, geometry, studio } of parts) {
     mesh.geometry = geometry;

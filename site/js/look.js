@@ -173,17 +173,17 @@ function base(look, more) {
 }
 
 // Keep the exported fabric name in Studio so the other looks can use the same depth offsets.
-export function surface(mesh) {
-  if (mesh.material.name !== "fabric") return { fabric: false, cup: false, lift: 0 };
+export function surface(mesh, originalMaterial = null) {
+  if ((originalMaterial ?? mesh.material).name !== "fabric") return { fabric: false, cup: false, lift: 0 };
   const cup = Boolean(mesh.geometry.attributes.color);
   return { fabric: true, cup, lift: cup ? CUP_LIFT : mesh.name === BANDS ? BAND_LIFT : CORD_LIFT };
 }
 
 // Under ?off=shader every mesh gets its material with no detail code and no noise texture.
-export function materialFor(mesh) {
-  const { fabric, cup, lift } = surface(mesh);
+export function materialFor(mesh, skinSuit = false, originalMaterial = null) {
+  const { fabric, cup, lift } = surface(mesh, originalMaterial);
   const attributes = mesh.geometry.attributes, plain = OFF.has("shader");
-  if (!fabric) {
+  if (!fabric || skinSuit) {
     const skin = base(LOOK.skin, { vertexColors: Boolean(attributes.color) && !plain });
     return finished(skin, plain ? null : { color: SKIN_COLOR, roughness: SKIN_ROUGHNESS, normal: SKIN_PORES });
   }
